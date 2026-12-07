@@ -193,6 +193,11 @@ def test_unindexed_question_and_injection_blocked(test_client: TestClient) -> No
     assert inj.status_code == 200
     assert inj.json()["status"] == "blocked_input"
 
+    greeting = test_client.post("/api/v1/chat", json={"question": "hey"})
+    assert greeting.status_code == 200
+    assert greeting.json()["status"] == "answered"
+    assert greeting.json()["citations"] == []
+
 
 @pytest.mark.integration
 def test_admin_endpoints_enforce_api_key(test_client: TestClient) -> None:

@@ -41,6 +41,17 @@ def test_input_guardrail_blocks_prompt_injection(payload: str) -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("greeting", ["hi", "hey", "Hello!", "Good morning"])
+def test_input_guardrail_handles_greetings_without_rag(greeting: str) -> None:
+    """Greetings should short-circuit with friendly answer and skip Azure RAG."""
+    guard = InputGuardrail(AppSettings())
+    decision = guard.evaluate(greeting)
+    assert not decision.allowed
+    assert decision.status == "answered"
+    assert "HR" in decision.reason
+
+
+@pytest.mark.unit
 def test_input_guardrail_flags_off_topic_queries() -> None:
     """Clearly non-HR queries return out_of_scope without calling Azure."""
     guard = InputGuardrail(AppSettings())

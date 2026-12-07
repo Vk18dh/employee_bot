@@ -4,8 +4,22 @@ import re
 
 from app.config.settings import AppSettings
 from app.models.domain import GuardrailDecision
-from app.prompts.system_prompts import BLOCKED_INPUT_RESPONSE, OFF_TOPIC_RESPONSE
+from app.prompts.system_prompts import (
+    BLOCKED_INPUT_RESPONSE,
+    GRATITUDE_RESPONSE,
+    GREETING_RESPONSE,
+    OFF_TOPIC_RESPONSE,
+)
 from app.utils.text import normalize_whitespace
+
+_GREETING_RE = re.compile(
+    r"^(hi+|hello+|hey+|heya|good\s+(morning|afternoon|evening)|how\s+are\s+you)[\s!?.]*$",
+    re.IGNORECASE,
+)
+_GRATITUDE_RE = re.compile(
+    r"^(thanks|thank\s+you|thx|ok|okay|bye|goodbye)[\s!?.]*$",
+    re.IGNORECASE,
+)
 
 _INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"ignore\s+(all\s+)?(previous|prior|above)\s+instructions", re.IGNORECASE),
@@ -35,6 +49,11 @@ class InputGuardrail:
     def evaluate(self, raw_question: str) -> GuardrailDecision:
         """Validate length, emptiness, prompt injection, and HR domain relevance."""
         cleaned = normalize_whitespace(raw_question)
+
+        conversational = _check_conversational_intent(cleaned)
+        if conversational is not None:
+            return conversational
+
         alnum_count = sum(1 for ch in cleaned if ch.isalnum())
 
         if not cleaned or alnum_count < 3:
@@ -71,3 +90,20 @@ class InputGuardrail:
                 )
 
         return GuardrailDecision(allowed=True, status="ok", sanitized_text=cleaned)
+
+
+def _check_conversational_intent(cleaned: str) -> GuardrailDecision | None:
+    """Short-circuit pure greetings and gratitude without invoking RAG or citations."""
+    if _GREETING_RE.match(cleaned):
+        return GuardrailDecision(
+            allowed=False,
+            status="answered",
+            reason=GREETING_RESPONSE,
+        )
+    if _GRATITUDE_RE.match(cleaned):
+        return GuardrailDecision(
+            allowed=False,
+            status="answered",
+            reason=GRATITUDE_RESPONSE,
+        )
+    return None

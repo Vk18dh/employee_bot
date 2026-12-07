@@ -42,6 +42,16 @@ CONFLICT_NOTICE_PREFIX = (
     "Please verify the effective rules with Human Resources."
 )
 
+GREETING_RESPONSE = (
+    "Hello! I am the Employee Policy AI Assistant. How can I help you with company HR "
+    "policies today? You can ask about leave, work from home, holidays, benefits, or "
+    "resignation procedures."
+)
+
+GRATITUDE_RESPONSE = (
+    "You're welcome! Let me know if you have any other questions about company HR policies."
+)
+
 
 def build_user_prompt(context_xml: str, user_question: str) -> str:
     """Wrap retrieved XML context and user question inside explicit boundary tags."""
