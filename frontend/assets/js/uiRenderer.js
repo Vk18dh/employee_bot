@@ -1,61 +1,101 @@
 /**
  * Safe DOM-based renderer (never uses innerHTML for model or user content).
+ * Supports animated Gemini-style thinking shimmer and smooth word-reveal streaming.
  */
-export function renderWelcomeMessage(container) {
-  const card = document.createElement("article");
-  card.className = "message assistant";
 
-  const text = document.createElement("div");
-  text.className = "message-text";
-  text.textContent =
-    "Hello! Ask me any question about company HR policies—annual leave, sick leave, " +
-    "work from home, official holidays, late arrival, benefits, or resignation notice periods.";
-  card.appendChild(text);
-  container.appendChild(card);
+let activeRevealToken = 0;
+
+export function cancelActiveReveal() {
+  activeRevealToken += 1;
 }
 
-export function renderMessage(container, message, onFeedback) {
+export function renderMessage(container, message, onFeedback, options = {}) {
+  const { animateReveal = false } = options;
   const article = document.createElement("article");
   article.className = `message ${message.role}`;
 
-  if (message.role === "assistant" && message.status && message.status !== "answered") {
-    const tag = document.createElement("span");
-    tag.className = `status-tag ${message.status}`;
-    tag.textContent = message.status.replaceAll("_", " ");
-    article.appendChild(tag);
+  if (message.role === "assistant") {
+    article.appendChild(_buildAssistantHeader());
+    if (message.status && message.status !== "answered") {
+      const tag = document.createElement("span");
+      tag.className = `status-tag ${message.status}`;
+      tag.textContent = message.status.replaceAll("_", " ");
+      article.appendChild(tag);
+    }
   }
 
   const textEl = document.createElement("div");
   textEl.className = "message-text";
-  textEl.textContent = message.content;
   article.appendChild(textEl);
-
-  if (Array.isArray(message.warnings) && message.warnings.length > 0) {
-    message.warnings.forEach((warning) => {
-      const warnBox = document.createElement("div");
-      warnBox.className = "warning-box";
-      warnBox.textContent = warning;
-      article.appendChild(warnBox);
-    });
-  }
-
-  if (Array.isArray(message.citations) && message.citations.length > 0) {
-    article.appendChild(_buildCitationsSection(message.citations));
-  }
-
-  if (message.role === "assistant" && message.requestId) {
-    article.appendChild(_buildFooter(message, onFeedback));
-  }
-
   container.appendChild(article);
-  container.scrollTop = container.scrollHeight;
+
+  const attachPostRevealExtras = () => {
+    const extras = document.createDocumentFragment();
+    if (Array.isArray(message.warnings) && message.warnings.length > 0) {
+      message.warnings.forEach((warning) => {
+        const warnBox = document.createElement("div");
+        warnBox.className = "warning-box fade-reveal";
+        warnBox.textContent = warning;
+        extras.appendChild(warnBox);
+      });
+    }
+    if (Array.isArray(message.citations) && message.citations.length > 0) {
+      const citEl = _buildCitationsSection(message.citations);
+      citEl.classList.add("fade-reveal");
+      extras.appendChild(citEl);
+    }
+    if (message.role === "assistant" && message.requestId) {
+      const footerEl = _buildFooter(message, onFeedback);
+      footerEl.classList.add("fade-reveal");
+      extras.appendChild(footerEl);
+    }
+    article.appendChild(extras);
+    container.scrollTop = container.scrollHeight;
+  };
+
+  const prefersReduced =
+    typeof window !== "undefined" &&
+    window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  if (animateReveal && message.role === "assistant" && !prefersReduced) {
+    _revealTextSmoothly(container, textEl, message.content, attachPostRevealExtras);
+  } else {
+    textEl.textContent = message.content;
+    attachPostRevealExtras();
+  }
 }
 
 export function renderLoadingIndicator(container) {
+  removeLoadingIndicator();
   const loader = document.createElement("article");
   loader.id = "loading-indicator";
-  loader.className = "message assistant typing-indicator";
-  loader.textContent = "Searching company HR policies...";
+  loader.className = "message assistant thinking-card";
+
+  const header = document.createElement("div");
+  header.className = "thinking-header";
+
+  const icon = document.createElement("img");
+  icon.src = "/assets/images/logo.svg";
+  icon.alt = "";
+  icon.className = "sparkle-spin";
+
+  const label = document.createElement("span");
+  label.textContent = "Searching company HR policies...";
+
+  header.appendChild(icon);
+  header.appendChild(label);
+
+  const shimmerWrap = document.createElement("div");
+  shimmerWrap.className = "shimmer-lines";
+  ["w-90", "w-75", "w-55"].forEach((widthClass) => {
+    const line = document.createElement("span");
+    line.className = `shimmer-line ${widthClass}`;
+    shimmerWrap.appendChild(line);
+  });
+
+  loader.appendChild(header);
+  loader.appendChild(shimmerWrap);
   container.appendChild(loader);
   container.scrollTop = container.scrollHeight;
 }
@@ -67,6 +107,54 @@ export function removeLoadingIndicator() {
   }
 }
 
+function _revealTextSmoothly(container, targetEl, fullText, onDone) {
+  const token = ++activeRevealToken;
+  const words = fullText.split(/(\s+)/);
+  const total = words.length;
+  if (total <= 12) {
+    targetEl.textContent = fullText;
+    onDone();
+    return;
+  }
+
+  let index = 0;
+  const step = Math.max(2, Math.ceil(total / 42));
+
+  function tick() {
+    if (token !== activeRevealToken) {
+      return;
+    }
+    index = Math.min(index + step, total);
+    targetEl.textContent = words.slice(0, index).join("");
+    container.scrollTop = container.scrollHeight;
+    if (index < total) {
+      requestAnimationFrame(tick);
+    } else {
+      onDone();
+    }
+  }
+
+  requestAnimationFrame(tick);
+}
+
+function _buildAssistantHeader() {
+  const head = document.createElement("div");
+  head.className = "assistant-head";
+
+  const icon = document.createElement("img");
+  icon.src = "/assets/images/logo.svg";
+  icon.alt = "";
+  icon.className = "assistant-badge-icon";
+
+  const title = document.createElement("span");
+  title.className = "assistant-name";
+  title.textContent = "Policy Assistant";
+
+  head.appendChild(icon);
+  head.appendChild(title);
+  return head;
+}
+
 function _buildCitationsSection(citations) {
   const wrapper = document.createElement("div");
   wrapper.className = "citations-section";
@@ -74,10 +162,11 @@ function _buildCitationsSection(citations) {
   const toggle = document.createElement("button");
   toggle.type = "button";
   toggle.className = "citations-toggle";
-  toggle.textContent = `Sources (${citations.length})`;
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.textContent = `Sources (${citations.length}) ▾`;
 
   const list = document.createElement("div");
-  list.className = "citations-list";
+  list.className = "citations-list hidden";
 
   citations.forEach((cit) => {
     const card = document.createElement("div");
@@ -98,7 +187,9 @@ function _buildCitationsSection(citations) {
   });
 
   toggle.addEventListener("click", () => {
-    list.classList.toggle("hidden");
+    const isHidden = list.classList.toggle("hidden");
+    toggle.setAttribute("aria-expanded", String(!isHidden));
+    toggle.textContent = `Sources (${citations.length}) ${isHidden ? "▾" : "▴"}`;
   });
 
   wrapper.appendChild(toggle);

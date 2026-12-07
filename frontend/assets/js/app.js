@@ -1,15 +1,17 @@
 import { checkHealth, sendChatQuestion, submitFeedback } from "./apiClient.js";
 import { StateManager } from "./stateManager.js";
 import {
+  cancelActiveReveal,
   removeLoadingIndicator,
   renderLoadingIndicator,
   renderMessage,
-  renderWelcomeMessage,
 } from "./uiRenderer.js";
 
 const state = new StateManager();
+let conversationEpoch = 0;
 
 const elements = {
+  welcomeHero: document.getElementById("welcome-hero"),
   chatMessages: document.getElementById("chat-messages"),
   chatForm: document.getElementById("chat-form"),
   questionInput: document.getElementById("question-input"),
@@ -18,18 +20,37 @@ const elements = {
   sendBtn: document.getElementById("send-btn"),
   clearBtn: document.getElementById("clear-chat-btn"),
   errorBanner: document.getElementById("error-banner"),
+  errorText: document.getElementById("error-text"),
+  dismissErrorBtn: document.getElementById("dismiss-error-btn"),
   healthBadge: document.getElementById("health-badge"),
+  healthLabel: document.getElementById("health-label"),
   quickChips: document.getElementById("quick-chips"),
 };
 
 function showError(message) {
-  elements.errorBanner.textContent = message;
+  elements.errorText.textContent = message;
   elements.errorBanner.classList.remove("hidden");
 }
 
 function clearError() {
-  elements.errorBanner.textContent = "";
+  elements.errorText.textContent = "";
   elements.errorBanner.classList.add("hidden");
+}
+
+function setActiveChatView(hasMessages) {
+  if (hasMessages) {
+    elements.welcomeHero.classList.add("hidden");
+    elements.chatMessages.classList.remove("hidden");
+  } else {
+    elements.chatMessages.classList.add("hidden");
+    elements.welcomeHero.classList.remove("hidden");
+  }
+}
+
+function resizeTextarea() {
+  const input = elements.questionInput;
+  input.style.height = "auto";
+  input.style.height = `${Math.min(input.scrollHeight, 150)}px`;
 }
 
 function setLoading(loading) {
@@ -43,12 +64,16 @@ async function handleFeedback(requestId, rating) {
 }
 
 function restoreConversation() {
+  cancelActiveReveal();
   elements.chatMessages.replaceChildren();
   if (state.messages.length === 0) {
-    renderWelcomeMessage(elements.chatMessages);
+    setActiveChatView(false);
     return;
   }
-  state.messages.forEach((msg) => renderMessage(elements.chatMessages, msg, handleFeedback));
+  setActiveChatView(true);
+  state.messages.forEach((msg) =>
+    renderMessage(elements.chatMessages, msg, handleFeedback, { animateReveal: false })
+  );
 }
 
 async function submitQuestion(rawQuestion) {
@@ -62,12 +87,16 @@ async function submitQuestion(rawQuestion) {
   }
 
   clearError();
+  setActiveChatView(true);
+  const requestEpoch = conversationEpoch;
+
   const apiHistory = state.getApiHistory();
   const userMessage = { role: "user", content: question };
   state.addMessage(userMessage);
   renderMessage(elements.chatMessages, userMessage, handleFeedback);
 
   elements.questionInput.value = "";
+  resizeTextarea();
   elements.charCounter.textContent = "0 / 1000";
   setLoading(true);
   renderLoadingIndicator(elements.chatMessages);
@@ -78,6 +107,9 @@ async function submitQuestion(rawQuestion) {
       conversationHistory: apiHistory,
       policyCategory: elements.categorySelect.value,
     });
+    if (requestEpoch !== conversationEpoch) {
+      return;
+    }
     removeLoadingIndicator();
     const assistantMessage = {
       role: "assistant",
@@ -89,23 +121,33 @@ async function submitQuestion(rawQuestion) {
       metadata: response.metadata || {},
     };
     state.addMessage(assistantMessage);
-    renderMessage(elements.chatMessages, assistantMessage, handleFeedback);
+    renderMessage(elements.chatMessages, assistantMessage, handleFeedback, {
+      animateReveal: true,
+    });
   } catch (err) {
+    if (requestEpoch !== conversationEpoch) {
+      return;
+    }
     removeLoadingIndicator();
     showError(err.message || "Unable to reach the HR Policy Assistant backend.");
   } finally {
-    setLoading(false);
-    elements.questionInput.focus();
+    if (requestEpoch === conversationEpoch) {
+      setLoading(false);
+      elements.questionInput.focus();
+    }
   }
 }
 
 async function initHealthStatus() {
   try {
     const data = await checkHealth();
-    elements.healthBadge.textContent = data.status === "ok" ? "Online" : "Degraded";
-    elements.healthBadge.classList.add(data.status === "ok" ? "ok" : "degraded");
+    const isOk = data.status === "ok";
+    elements.healthLabel.textContent = isOk ? "Online" : "Degraded";
+    elements.healthBadge.classList.remove("ok", "degraded");
+    elements.healthBadge.classList.add(isOk ? "ok" : "degraded");
   } catch {
-    elements.healthBadge.textContent = "Offline";
+    elements.healthLabel.textContent = "Offline";
+    elements.healthBadge.classList.remove("ok", "degraded");
     elements.healthBadge.classList.add("degraded");
   }
 }
@@ -117,6 +159,7 @@ function bindEvents() {
   });
 
   elements.questionInput.addEventListener("input", () => {
+    resizeTextarea();
     elements.charCounter.textContent = `${elements.questionInput.value.length} / 1000`;
   });
 
@@ -128,16 +171,24 @@ function bindEvents() {
   });
 
   elements.quickChips.addEventListener("click", (event) => {
-    const chip = event.target.closest("button[data-question]");
-    if (chip) {
-      submitQuestion(chip.dataset.question);
+    const card = event.target.closest("button[data-question]");
+    if (card) {
+      submitQuestion(card.dataset.question);
     }
   });
 
   elements.clearBtn.addEventListener("click", () => {
+    conversationEpoch += 1;
     clearError();
+    removeLoadingIndicator();
+    setLoading(false);
     state.clear();
     restoreConversation();
+    elements.questionInput.focus();
+  });
+
+  elements.dismissErrorBtn.addEventListener("click", () => {
+    clearError();
   });
 }
 
