@@ -171,6 +171,7 @@ def test_eight_benchmark_hr_questions(test_client: TestClient, question: str) ->
     assert resp.status_code == 200
     body = resp.json()
     assert body["status"] in ("answered", "policy_conflict")
+    assert "[Source:" not in body["answer"]
     assert len(body["citations"]) >= 1
     assert body["metadata"]["token_usage"]["total_tokens"] == 170
 

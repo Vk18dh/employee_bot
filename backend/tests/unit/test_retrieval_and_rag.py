@@ -9,7 +9,7 @@ from app.core.exceptions import ValidationAppError
 from app.models.domain import RetrievedChunk, TokenUsage, UserContext
 from app.prompts.system_prompts import INSUFFICIENT_EVIDENCE_RESPONSE
 from app.rag.context_builder import ContextBuilder
-from app.rag.pipeline import RAGPipeline, filter_used_citations
+from app.rag.pipeline import RAGPipeline, filter_used_citations, strip_inline_source_tags
 from app.retrieval.search_retriever import SearchRetriever, _build_odata_filter
 from app.utils.tokens import count_tokens
 
@@ -178,3 +178,7 @@ def test_filter_used_citations_excludes_unused_chunks_and_pages() -> None:
     assert len(used) == 1
     assert used[0].source_filename == "Leave_and_Attendance_Policy_2026.pdf"
     assert used[0].page_number == 2
+
+    cleaned = strip_inline_source_tags(answer, chunks)
+    assert "[Source:" not in cleaned
+    assert cleaned == "Office start time has a 15-minute grace period until 9:45 AM."

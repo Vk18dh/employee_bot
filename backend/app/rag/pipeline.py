@@ -19,6 +19,7 @@ _MAX_HISTORY_TURNS = 6
 _MAX_HISTORY_TOKENS = 500
 _PAGE_REF_RE = re.compile(r"page\s+(\d+)", re.IGNORECASE)
 _BRACKET_SOURCE_RE = re.compile(r"\[(?:Source:\s*)?([^\]]+)\]", re.IGNORECASE)
+_INLINE_SOURCE_TAG_RE = re.compile(r"[ \t]*\[Source:\s*[^\]]+\]", re.IGNORECASE)
 
 
 class RAGPipeline:
@@ -157,6 +158,25 @@ def filter_used_citations(
         matched = _keep_one_per_file_when_unpaginated(matched)
 
     return matched or [unique[0]]
+
+
+def strip_inline_source_tags(
+    answer_text: str,
+    chunks: list[RetrievedChunk],
+) -> str:
+    """Remove inline [Source: ...] / [filename] tags from answer prose after citation extraction."""
+    cleaned = _INLINE_SOURCE_TAG_RE.sub("", answer_text)
+    if chunks:
+        filenames = [re.escape(chunk.source_filename) for chunk in chunks if chunk.source_filename]
+        if filenames:
+            bare_file_re = re.compile(
+                r"[ \t]*\[[^\]]*(?:" + "|".join(filenames) + r")[^\]]*\]",
+                re.IGNORECASE,
+            )
+            cleaned = bare_file_re.sub("", cleaned)
+    cleaned = re.sub(r"[ \t]+([.,;:!?])", r"\1", cleaned)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    return cleaned.strip()
 
 
 def _match_bracket_citations(
