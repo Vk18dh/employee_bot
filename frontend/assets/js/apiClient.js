@@ -1,4 +1,4 @@
-const API_BASE = "/api/v1";
+const API_BASE = (window.APP_CONFIG?.API_BASE_URL || "/api/v1").replace(/\/+$/, "");
 
 /**
  * Thin REST client communicating with the FastAPI backend.

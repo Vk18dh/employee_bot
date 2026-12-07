@@ -146,6 +146,10 @@ def test_health_and_frontend_served(test_client: TestClient) -> None:
     assert ui.status_code == 200
     assert "Employee Policy AI Assistant" in ui.text
 
+    cfg_js = test_client.get("/config.js")
+    assert cfg_js.status_code == 200
+    assert "API_BASE_URL" in cfg_js.text
+
 
 @pytest.mark.integration
 @pytest.mark.parametrize(
