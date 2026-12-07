@@ -1,0 +1,25 @@
+# ==============================================================================
+# Core Runtime Dependencies - Employee Policy AI Assistant (MVP)
+# Keep dependencies minimal; do not add unapproved frameworks (e.g., LangChain).
+# ==============================================================================
+
+# Web Framework & ASGI Server
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.32.0,<1.0.0
+python-multipart>=0.0.12,<1.0.0
+
+# Data Validation & Settings Management
+pydantic>=2.9.0,<3.0.0
+pydantic-settings>=2.6.0,<3.0.0
+python-dotenv>=1.0.1,<2.0.0
+
+# Azure SDKs & OpenAI Client
+openai>=1.55.0,<2.0.0
+azure-storage-blob>=12.23.0,<13.0.0
+azure-search-documents>=11.5.0,<12.0.0
+azure-identity>=1.19.0,<2.0.0
+
+# Document Parsing & Tokenization
+pypdf>=5.0.0,<6.0.0
+python-docx>=1.1.2,<2.0.0
+tiktoken>=0.8.0,<1.0.0

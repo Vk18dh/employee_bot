@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "employee-policy-ai-assistant"
+version = "0.1.0"
+description = "Enterprise RAG-based Employee Policy AI Assistant powered by FastAPI, Azure AI Search, Azure Blob Storage, and Azure OpenAI."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [
+    { name = "Engineering Team" }
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["backend"]
+testpaths = ["backend/tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-v --strict-markers --tb=short"
+markers = [
+    "unit: Fast isolated unit tests with mocked Azure clients",
+    "integration: Integration tests against FastAPI app or Azure sandbox",
+    "rag_eval: RAG groundedness, citation, and hallucination evaluation tests",
+]
+
+[tool.pylint.main]
+rcfile = ".pylintrc"
+
+[tool.coverage.run]
+source = ["backend/app"]
+omit = ["backend/tests/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+fail_under = 80

@@ -1,0 +1,75 @@
+# ==============================================================================
+# Pylint Configuration - Employee Policy AI Assistant
+# Target Quality Score: >= 9.0 / 10
+# ==============================================================================
+
+[MAIN]
+# Add backend directory so `app` package imports resolve cleanly from repo root
+init-hook=import sys; sys.path.insert(0, "backend")
+source-roots=backend
+jobs=0
+persistent=yes
+py-version=3.11
+
+# Files or directories to skip during static analysis
+ignore=CVS,.git,.venv,venv,__pycache__,build,dist,docs,frontend,sample_documents
+
+[MESSAGES CONTROL]
+# Keep warnings enabled by default; do not suppress rules just to inflate score.
+# Only C0114/C0115/C0116 remain enforced to ensure modules, classes, and functions
+# have concise docstrings per project code quality standards.
+disable=
+    raw-checker-failed,
+    bad-inline-option,
+    locally-disabled,
+    file-ignored,
+    suppressed-message,
+    useless-suppression,
+    deprecated-pragma,
+    use-symbolic-message-instead
+
+[REPORTS]
+output-format=text
+reports=no
+score=yes
+
+[FORMAT]
+max-line-length=100
+indent-string='    '
+expected-line-ending-format=LF
+
+[BASIC]
+good-names=i,j,k,ex,id,db,_,e
+argument-naming-style=snake_case
+attr-naming-style=snake_case
+class-naming-style=PascalCase
+const-naming-style=UPPER_CASE
+function-naming-style=snake_case
+method-naming-style=snake_case
+module-naming-style=snake_case
+variable-naming-style=snake_case
+
+[DESIGN]
+max-args=6
+max-attributes=10
+max-bool-expr=5
+max-branches=12
+max-locals=15
+max-parents=7
+max-public-methods=20
+max-returns=6
+max-statements=50
+min-public-methods=1
+
+[SIMILARITIES]
+min-similarity-lines=6
+ignore-comments=yes
+ignore-docstrings=yes
+ignore-imports=yes
+
+[TYPECHECK]
+ignored-modules=
+generated-members=
+
+[MISCELLANEOUS]
+notes=FIXME,XXX,TODO

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Employee Policy AI Assistant</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <img src="/assets/images/logo.svg" alt="HR Policy Assistant Logo" class="brand-logo" />
+        <div>
+          <h1>Employee Policy AI Assistant</h1>
+          <p class="subtitle">Grounded in official company HR policy documents</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span id="health-badge" class="health-badge" title="Backend readiness status">Checking...</span>
+        <button id="clear-chat-btn" type="button" class="btn-secondary">New Chat</button>
+      </div>
+    </header>
+
+    <div class="notice-banner" role="note">
+      Answers are generated strictly from indexed HR policies with source citations. Do not enter personal medical details or sensitive PII.
+    </div>
+
+    <main class="chat-layout">
+      <section class="suggestions-bar" aria-label="Common HR policy questions">
+        <span class="suggestions-label">Quick topics:</span>
+        <div class="chip-list" id="quick-chips">
+          <button type="button" class="chip" data-question="How many annual leaves are available?">Annual Leave</button>
+          <button type="button" class="chip" data-question="What is the sick leave policy?">Sick Leave</button>
+          <button type="button" class="chip" data-question="Can employees work from home?">Work From Home</button>
+          <button type="button" class="chip" data-question="What are the company's official holidays?">Official Holidays</button>
+          <button type="button" class="chip" data-question="What happens if an employee arrives late?">Late Arrival</button>
+          <button type="button" class="chip" data-question="What are the employee benefits?">Benefits</button>
+          <button type="button" class="chip" data-question="What is the resignation notice period?">Notice Period</button>
+          <button type="button" class="chip" data-question="What is the leave approval procedure?">Leave Approval</button>
+        </div>
+      </section>
+
+      <div id="error-banner" class="error-banner hidden" role="alert"></div>
+
+      <section id="chat-messages" class="chat-messages" aria-live="polite" aria-label="Conversation history">
+      </section>
+
+      <form id="chat-form" class="chat-composer" novalidate>
+        <div class="composer-controls">
+          <label for="category-select" class="sr-only">Policy category filter</label>
+          <select id="category-select" class="category-select" aria-label="Filter by policy category">
+            <option value="">All Policy Categories</option>
+            <option value="leave">Leave &amp; Attendance</option>
+            <option value="remote_work">Remote Work</option>
+            <option value="holidays">Official Holidays</option>
+            <option value="benefits">Benefits &amp; Offboarding</option>
+            <option value="conduct">Conduct</option>
+          </select>
+          <span id="char-counter" class="char-counter">0 / 1000</span>
+        </div>
+        <div class="input-row">
+          <label for="question-input" class="sr-only">Ask an HR policy question</label>
+          <textarea
+            id="question-input"
+            rows="2"
+            maxlength="1000"
+            placeholder="Ask a question about company HR policies (e.g., How many annual leaves are available?)"
+            required
+          ></textarea>
+          <button id="send-btn" type="submit" class="btn-primary">Ask</button>
+        </div>
+      </form>
+    </main>
+  </div>
+
+  <script type="module" src="/assets/js/app.js"></script>
+</body>
+</html>
