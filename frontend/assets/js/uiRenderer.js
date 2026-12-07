@@ -159,42 +159,43 @@ function _buildCitationsSection(citations) {
   const wrapper = document.createElement("div");
   wrapper.className = "citations-section";
 
-  const toggle = document.createElement("button");
-  toggle.type = "button";
-  toggle.className = "citations-toggle";
-  toggle.setAttribute("aria-expanded", "false");
-  toggle.textContent = `Sources (${citations.length}) ▾`;
+  const label = document.createElement("div");
+  label.className = "citations-label";
+  label.textContent = citations.length === 1 ? "Source" : `Sources (${citations.length})`;
 
   const list = document.createElement("div");
-  list.className = "citations-list hidden";
+  list.className = "citations-pills";
 
   citations.forEach((cit) => {
-    const card = document.createElement("div");
-    card.className = "citation-card";
+    const pill = document.createElement("div");
+    pill.className = "citation-pill";
 
-    const header = document.createElement("div");
-    header.className = "citation-header";
-    const loc = cit.page_number ? `Page ${cit.page_number}` : cit.section_title || "Policy Section";
-    header.textContent = `${cit.source_filename} — ${loc}`;
+    const docName = document.createElement("span");
+    docName.className = "citation-doc";
+    docName.textContent = _formatDocumentName(cit.source_filename);
 
-    const excerpt = document.createElement("div");
-    excerpt.className = "citation-excerpt";
-    excerpt.textContent = cit.excerpt;
+    const locBadge = document.createElement("span");
+    locBadge.className = "citation-loc";
+    if (cit.page_number) {
+      locBadge.textContent = `Page ${cit.page_number}`;
+    } else if (cit.section_title) {
+      locBadge.textContent = cit.section_title;
+    } else {
+      locBadge.textContent = "Policy Document";
+    }
 
-    card.appendChild(header);
-    card.appendChild(excerpt);
-    list.appendChild(card);
+    pill.appendChild(docName);
+    pill.appendChild(locBadge);
+    list.appendChild(pill);
   });
 
-  toggle.addEventListener("click", () => {
-    const isHidden = list.classList.toggle("hidden");
-    toggle.setAttribute("aria-expanded", String(!isHidden));
-    toggle.textContent = `Sources (${citations.length}) ${isHidden ? "▾" : "▴"}`;
-  });
-
-  wrapper.appendChild(toggle);
+  wrapper.appendChild(label);
   wrapper.appendChild(list);
   return wrapper;
+}
+
+function _formatDocumentName(filename) {
+  return String(filename || "Policy Document").replaceAll("_", " ");
 }
 
 function _buildFooter(message, onFeedback) {

@@ -623,7 +623,7 @@ body {
 }
 
 /* ==========================================================================
-   Expandable Glass Citations & Feedback Footer
+   Clean Glass Citations (Document Name + Page Number) & Feedback Footer
    ========================================================================== */
 .citations-section {
   margin-top: 12px;
@@ -631,53 +631,45 @@ body {
   padding-top: 10px;
 }
 
-.citations-toggle {
+.citations-label {
+  font-size: 0.74rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.citations-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.citation-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  background: rgba(37, 99, 235, 0.08);
-  border: 1px solid rgba(37, 99, 235, 0.18);
-  color: var(--accent-blue);
-  border-radius: 999px;
-  padding: 4px 12px;
-  font-size: 0.78rem;
-  font-weight: 650;
-  cursor: pointer;
-  transition: background-color 0.2s ease, transform 0.2s var(--spring);
-}
-
-.citations-toggle:hover {
-  background: rgba(37, 99, 235, 0.14);
-}
-
-.citations-toggle:active {
-  transform: scale(0.96);
-}
-
-.citations-list {
-  margin-top: 10px;
-  display: flex;
-  flex-direction: column;
   gap: 8px;
-  animation: springSlideIn 0.28s var(--spring) both;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.84);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  font-size: 0.79rem;
 }
 
-.citation-card {
-  background: rgba(255, 255, 255, 0.76);
-  border: 1px solid rgba(203, 213, 225, 0.65);
-  border-radius: 12px;
-  padding: 10px 12px;
-  font-size: 0.81rem;
+.citation-doc {
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
-.citation-header {
+.citation-loc {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.1);
+  color: var(--accent-blue);
+  font-size: 0.73rem;
   font-weight: 650;
-  color: #1e3a8a;
-  margin-bottom: 4px;
-}
-
-.citation-excerpt {
-  color: var(--text-secondary);
 }
 
 .message-footer {

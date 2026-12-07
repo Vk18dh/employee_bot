@@ -1,5 +1,7 @@
 """RAG pipeline coordinating retrieval, context assembly, and grounded LLM generation."""
 
+import re
+
 from app.config.settings import AppSettings
 from app.core.telemetry import LatencyTimer
 from app.models.domain import RAGResult, RetrievedChunk, UserContext
@@ -15,6 +17,8 @@ from app.utils.tokens import count_tokens
 
 _MAX_HISTORY_TURNS = 6
 _MAX_HISTORY_TOKENS = 500
+_PAGE_REF_RE = re.compile(r"page\s+(\d+)", re.IGNORECASE)
+_BRACKET_SOURCE_RE = re.compile(r"\[(?:Source:\s*)?([^\]]+)\]", re.IGNORECASE)
 
 
 class RAGPipeline:
@@ -127,3 +131,80 @@ def deduplicate_citations(chunks: list[RetrievedChunk]) -> list[RetrievedChunk]:
             seen.add(key)
             unique.append(chunk)
     return unique
+
+
+def filter_used_citations(
+    answer_text: str,
+    chunks: list[RetrievedChunk],
+) -> list[RetrievedChunk]:
+    """Return deduplicated chunks that were actually cited in the generated answer."""
+    if not chunks:
+        return []
+
+    unique = deduplicate_citations(chunks)
+    bracket_refs = _BRACKET_SOURCE_RE.findall(answer_text)
+    matched: list[RetrievedChunk] = []
+
+    if bracket_refs:
+        matched = _match_bracket_citations(bracket_refs, unique)
+
+    if not matched:
+        lowered_answer = answer_text.lower()
+        matched = [
+            chunk for chunk in unique if chunk.source_filename.lower() in lowered_answer
+        ]
+        # For non-paginated docs (DOCX/TXT) mentioned in prose, keep top match per file
+        matched = _keep_one_per_file_when_unpaginated(matched)
+
+    return matched or [unique[0]]
+
+
+def _match_bracket_citations(
+    bracket_refs: list[str],
+    unique_chunks: list[RetrievedChunk],
+) -> list[RetrievedChunk]:
+    """Match explicit [Source: filename, Page N] citations precisely."""
+    selected: list[RetrievedChunk] = []
+    seen_keys: set[tuple[str, int | None]] = set()
+
+    for ref in bracket_refs:
+        ref_lower = ref.lower()
+        page_match = _PAGE_REF_RE.search(ref)
+        cited_page = int(page_match.group(1)) if page_match else None
+
+        for chunk in unique_chunks:
+            if chunk.source_filename.lower() not in ref_lower:
+                continue
+            if cited_page is not None and chunk.page_number != cited_page:
+                continue
+            if cited_page is None and chunk.section_title:
+                if chunk.section_title.lower() not in ref_lower and any(
+                    other.source_filename == chunk.source_filename
+                    and other.section_title
+                    and other.section_title.lower() in ref_lower
+                    for other in unique_chunks
+                ):
+                    continue
+            key = (chunk.source_filename, chunk.page_number)
+            if key not in seen_keys:
+                seen_keys.add(key)
+                selected.append(chunk)
+            if cited_page is None:
+                break
+
+    return selected
+
+
+def _keep_one_per_file_when_unpaginated(
+    chunks: list[RetrievedChunk],
+) -> list[RetrievedChunk]:
+    """Ensure DOCX/TXT files without page numbers do not repeat per chunk."""
+    seen_files: set[str] = set()
+    kept: list[RetrievedChunk] = []
+    for chunk in chunks:
+        if chunk.page_number is None:
+            if chunk.source_filename in seen_files:
+                continue
+            seen_files.add(chunk.source_filename)
+        kept.append(chunk)
+    return kept

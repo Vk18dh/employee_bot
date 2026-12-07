@@ -9,7 +9,7 @@ from app.core.exceptions import ValidationAppError
 from app.models.domain import RetrievedChunk, TokenUsage, UserContext
 from app.prompts.system_prompts import INSUFFICIENT_EVIDENCE_RESPONSE
 from app.rag.context_builder import ContextBuilder
-from app.rag.pipeline import RAGPipeline
+from app.rag.pipeline import RAGPipeline, filter_used_citations
 from app.retrieval.search_retriever import SearchRetriever, _build_odata_filter
 from app.utils.tokens import count_tokens
 
@@ -133,3 +133,48 @@ def test_search_retriever_filters_scores_and_maps_hits() -> None:
     assert len(hits) == 1
     assert hits[0].chunk_id == "c1"
     assert hits[0].page_number == 1
+
+
+@pytest.mark.unit
+def test_filter_used_citations_excludes_unused_chunks_and_pages() -> None:
+    """Only chunks and exact PDF pages cited in the answer should be returned."""
+    chunks = [
+        RetrievedChunk(
+            chunk_id="c1",
+            document_id="leave",
+            source_filename="Leave_and_Attendance_Policy_2026.pdf",
+            section_title="Annual Leave",
+            page_number=1,
+            effective_date="2026-01-01",
+            content="20 days annual leave.",
+            score=0.9,
+        ),
+        RetrievedChunk(
+            chunk_id="c2",
+            document_id="leave",
+            source_filename="Leave_and_Attendance_Policy_2026.pdf",
+            section_title="Late Arrival",
+            page_number=2,
+            effective_date="2026-01-01",
+            content="Grace period until 9:45 AM.",
+            score=0.88,
+        ),
+        RetrievedChunk(
+            chunk_id="c3",
+            document_id="holidays",
+            source_filename="Official_Holidays_2026.txt",
+            section_title="",
+            page_number=None,
+            effective_date="2026-01-01",
+            content="10 official company holidays.",
+            score=0.75,
+        ),
+    ]
+    answer = (
+        "Office start time has a 15-minute grace period until 9:45 AM "
+        "[Source: Leave_and_Attendance_Policy_2026.pdf, Page 2]."
+    )
+    used = filter_used_citations(answer, chunks)
+    assert len(used) == 1
+    assert used[0].source_filename == "Leave_and_Attendance_Policy_2026.pdf"
+    assert used[0].page_number == 2

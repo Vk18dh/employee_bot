@@ -4,7 +4,7 @@ from app.core.telemetry import LatencyTimer, RequestMetrics, record_chat_telemet
 from app.guardrails.input_guardrails import InputGuardrail
 from app.guardrails.output_guardrails import OutputGuardrail
 from app.models.domain import UserContext
-from app.rag.pipeline import RAGPipeline, deduplicate_citations
+from app.rag.pipeline import RAGPipeline, filter_used_citations
 from app.schemas.api_schemas import (
     ChatMetadataSchema,
     ChatRequest,
@@ -70,7 +70,10 @@ class ChatService:
 
             citations: list[CitationSchema] = []
             if output_decision.status in ("answered", "policy_conflict"):
-                unique_chunks = deduplicate_citations(rag_result.retrieved_chunks)
+                used_chunks = filter_used_citations(
+                    output_decision.sanitized_text,
+                    rag_result.retrieved_chunks,
+                )
                 citations = [
                     CitationSchema(
                         document_id=chunk.document_id,
@@ -80,7 +83,7 @@ class ChatService:
                         excerpt=truncate_excerpt(chunk.content),
                         relevance_score=round(chunk.score, 4),
                     )
-                    for chunk in unique_chunks
+                    for chunk in used_chunks
                 ]
 
         metrics = RequestMetrics(
