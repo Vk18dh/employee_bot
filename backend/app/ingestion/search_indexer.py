@@ -5,6 +5,7 @@ from typing import Any
 
 from azure.core.credentials import AzureKeyCredential
 from azure.core.exceptions import AzureError, ResourceNotFoundError
+from azure.identity import DefaultAzureCredential
 from azure.search.documents import SearchClient
 from azure.search.documents.indexes import SearchIndexClient
 from azure.search.documents.indexes.models import (
@@ -21,6 +22,7 @@ from azure.search.documents.indexes.models import (
 from app.config.settings import AppSettings
 from app.core.exceptions import ExternalServiceError
 from app.models.domain import DocumentChunk
+from app.utils.azure_auth import resolve_search_credential
 from app.utils.retry import execute_with_retry
 
 _VECTOR_PROFILE_NAME = "hr-hnsw-profile"
@@ -35,16 +37,11 @@ class SearchIndexer:
         self._index_client: SearchIndexClient | None = None
         self._search_client: SearchClient | None = None
 
-    def _validate_config(self) -> tuple[str, AzureKeyCredential]:
-        """Validate search endpoint/key configuration."""
-        if not self._settings.AZURE_SEARCH_ENDPOINT or not self._settings.AZURE_SEARCH_API_KEY:
-            raise ExternalServiceError(
-                "Azure AI Search",
-                "Endpoint or API key is not configured.",
-            )
+    def _validate_config(self) -> tuple[str, AzureKeyCredential | DefaultAzureCredential]:
+        """Validate search endpoint and resolve API key or Managed Identity credential."""
         return (
             self._settings.AZURE_SEARCH_ENDPOINT,
-            AzureKeyCredential(self._settings.AZURE_SEARCH_API_KEY),
+            resolve_search_credential(self._settings),
         )
 
     def _get_index_client(self) -> SearchIndexClient:

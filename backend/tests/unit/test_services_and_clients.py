@@ -3,7 +3,9 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+from azure.core.credentials import AzureKeyCredential
 from azure.core.exceptions import AzureError, ResourceNotFoundError
+from azure.identity import DefaultAzureCredential
 from openai import APIConnectionError
 import pytest
 
@@ -18,7 +20,8 @@ from app.schemas.api_schemas import FeedbackRequest
 from app.services.document_service import DocumentService
 from app.services.feedback_service import FeedbackService
 from app.services.health_service import HealthService
-from app.utils.openai_factory import normalize_azure_openai_endpoint
+from app.utils.azure_auth import resolve_search_credential
+from app.utils.openai_factory import create_azure_openai_client, normalize_azure_openai_endpoint
 from app.utils.retry import execute_with_retry
 
 
@@ -184,3 +187,38 @@ def test_document_health_and_feedback_services() -> None:
         normalize_azure_openai_endpoint("https://foundry-rag-2.openai.azure.com/openai/v1")
         == "https://foundry-rag-2.openai.azure.com/"
     )
+
+
+@pytest.mark.unit
+def test_managed_identity_and_key_credential_resolution() -> None:
+    """OpenAI and AI Search clients support both API keys and Managed Identity RBAC."""
+    rbac_settings = AppSettings(
+        _env_file=None,
+        AZURE_USE_MANAGED_IDENTITY=True,
+        AZURE_SEARCH_ENDPOINT="https://example.search.windows.net",
+        AZURE_SEARCH_API_KEY="stale-key-ignored",
+        AZURE_OPENAI_ENDPOINT="https://example.openai.azure.com/",
+        AZURE_OPENAI_API_KEY="stale-key-ignored",
+    )
+    assert isinstance(resolve_search_credential(rbac_settings), DefaultAzureCredential)
+
+    key_settings = AppSettings(
+        _env_file=None,
+        AZURE_USE_MANAGED_IDENTITY=False,
+        AZURE_SEARCH_ENDPOINT="https://example.search.windows.net",
+        AZURE_SEARCH_API_KEY="active-key",
+    )
+    assert isinstance(resolve_search_credential(key_settings), AzureKeyCredential)
+
+    fake_provider = MagicMock()
+    with (
+        patch("app.utils.openai_factory.get_openai_token_provider", return_value=fake_provider),
+        patch("app.utils.openai_factory.AzureOpenAI") as mock_aoai,
+    ):
+        create_azure_openai_client(rbac_settings)
+        mock_aoai.assert_called_once_with(
+            azure_endpoint="https://example.openai.azure.com/",
+            azure_ad_token_provider=fake_provider,
+            api_version=rbac_settings.AZURE_OPENAI_API_VERSION,
+            timeout=25.0,
+        )

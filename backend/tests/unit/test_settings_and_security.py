@@ -50,3 +50,27 @@ def test_entra_mode_requires_bearer_token() -> None:
     settings = AppSettings(AUTH_ENABLED=True, ENTRA_TENANT_ID="t1", ENTRA_CLIENT_ID="c1")
     with pytest.raises(AuthenticationError):
         MvpAuthProvider(settings).authenticate_employee(None)
+
+
+@pytest.mark.unit
+def test_keyless_managed_identity_configuration_readiness() -> None:
+    """Managed Identity settings mark Blob, Search, and OpenAI configured without keys."""
+    settings = AppSettings(
+        _env_file=None,
+        AZURE_USE_MANAGED_IDENTITY=True,
+        AZURE_STORAGE_ACCOUNT_NAME="hrstorageacct",
+        AZURE_SEARCH_ENDPOINT="https://hr-search.search.windows.net",
+        AZURE_OPENAI_ENDPOINT="https://hr-openai.openai.azure.com/",
+        AZURE_OPENAI_CHAT_DEPLOYMENT="gpt-4o-mini",
+        AZURE_OPENAI_EMBEDDING_DEPLOYMENT="text-embedding-3-small",
+    )
+    assert settings.is_blob_configured() is True
+    assert settings.is_search_configured() is True
+    assert settings.is_openai_configured() is True
+
+    missing_account = AppSettings(
+        _env_file=None,
+        AZURE_USE_MANAGED_IDENTITY=True,
+        AZURE_STORAGE_CONNECTION_STRING="DefaultEndpointsProtocol=https;...",
+    )
+    assert missing_account.is_blob_configured() is False

@@ -3,11 +3,11 @@
 from dataclasses import dataclass
 
 from azure.core.exceptions import AzureError, ResourceNotFoundError
-from azure.identity import DefaultAzureCredential
 from azure.storage.blob import BlobServiceClient, ContainerClient
 
 from app.config.settings import AppSettings
 from app.core.exceptions import DocumentNotFoundError, ExternalServiceError
+from app.utils.azure_auth import get_azure_credential
 from app.utils.retry import execute_with_retry
 
 
@@ -34,7 +34,11 @@ class BlobStorageClient:
         if self._container_client is not None:
             return self._container_client
 
-        if self._settings.AZURE_STORAGE_CONNECTION_STRING:
+        use_conn_str = (
+            not self._settings.AZURE_USE_MANAGED_IDENTITY
+            and self._settings.AZURE_STORAGE_CONNECTION_STRING
+        )
+        if use_conn_str:
             service = BlobServiceClient.from_connection_string(
                 self._settings.AZURE_STORAGE_CONNECTION_STRING
             )
@@ -43,7 +47,7 @@ class BlobStorageClient:
             account_url = f"https://{account_name}.blob.core.windows.net"
             service = BlobServiceClient(
                 account_url=account_url,
-                credential=DefaultAzureCredential(),
+                credential=get_azure_credential(),
             )
         else:
             raise ExternalServiceError(

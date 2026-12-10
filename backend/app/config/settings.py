@@ -59,6 +59,7 @@ class AppSettings(BaseSettings):
     MAX_UPLOAD_FILE_BYTES: int = Field(default=20 * 1024 * 1024, ge=1024)
 
     # Security & Authentication
+    AZURE_USE_MANAGED_IDENTITY: bool = False
     AUTH_ENABLED: bool = False
     HR_ADMIN_API_KEY: str = ""
     ENTRA_TENANT_ID: str = ""
@@ -84,18 +85,19 @@ class AppSettings(BaseSettings):
         return [origin.strip() for origin in self.ALLOWED_ORIGINS.split(",") if origin.strip()]
 
     def is_blob_configured(self) -> bool:
-        """Return True if Azure Blob Storage credentials look populated."""
+        """Return True if Azure Blob connection string or account name (for RBAC) is set."""
+        if self.AZURE_USE_MANAGED_IDENTITY:
+            return bool(self.AZURE_STORAGE_ACCOUNT_NAME)
         return bool(self.AZURE_STORAGE_CONNECTION_STRING or self.AZURE_STORAGE_ACCOUNT_NAME)
 
     def is_search_configured(self) -> bool:
-        """Return True if Azure AI Search endpoint and key look populated."""
-        return bool(self.AZURE_SEARCH_ENDPOINT and self.AZURE_SEARCH_API_KEY)
+        """Return True if Azure AI Search endpoint is set (key or Managed Identity RBAC)."""
+        return bool(self.AZURE_SEARCH_ENDPOINT)
 
     def is_openai_configured(self) -> bool:
-        """Return True if Azure OpenAI endpoint, key, and deployments look populated."""
+        """Return True if Azure OpenAI endpoint and deployments are set (key or RBAC)."""
         return bool(
             self.AZURE_OPENAI_ENDPOINT
-            and self.AZURE_OPENAI_API_KEY
             and self.AZURE_OPENAI_CHAT_DEPLOYMENT
             and self.AZURE_OPENAI_EMBEDDING_DEPLOYMENT
         )

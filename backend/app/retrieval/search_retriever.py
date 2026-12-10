@@ -1,6 +1,5 @@
 """Azure AI Search hybrid retrieval engine (BM25 + vector + OData RBAC filters)."""
 
-from azure.core.credentials import AzureKeyCredential
 from azure.core.exceptions import AzureError
 from azure.search.documents import SearchClient
 from azure.search.documents.models import VectorizedQuery
@@ -9,6 +8,7 @@ from app.config.settings import AppSettings
 from app.core.exceptions import ExternalServiceError, ValidationAppError
 from app.ingestion.embedder import EmbeddingClient
 from app.models.domain import RetrievedChunk, UserContext
+from app.utils.azure_auth import resolve_search_credential
 from app.utils.retry import execute_with_retry
 
 _ALLOWED_CATEGORIES = frozenset(
@@ -28,15 +28,11 @@ class SearchRetriever:
     def _get_client(self) -> SearchClient:
         """Lazily initialize SearchClient."""
         if self._client is None:
-            if not self._settings.AZURE_SEARCH_ENDPOINT or not self._settings.AZURE_SEARCH_API_KEY:
-                raise ExternalServiceError(
-                    "Azure AI Search",
-                    "Endpoint or API key is not configured.",
-                )
+            credential = resolve_search_credential(self._settings)
             self._client = SearchClient(
                 endpoint=self._settings.AZURE_SEARCH_ENDPOINT,
                 index_name=self._settings.AZURE_SEARCH_INDEX_NAME,
-                credential=AzureKeyCredential(self._settings.AZURE_SEARCH_API_KEY),
+                credential=credential,
             )
         return self._client
 
