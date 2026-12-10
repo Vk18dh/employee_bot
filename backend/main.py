@@ -4,7 +4,8 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 import uuid
 
-from fastapi import FastAPI, Request, Response
+import fastapi
+from fastapi import Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -15,13 +16,13 @@ from app.core.logging import configure_logging
 from app.core.telemetry import configure_telemetry
 
 
-def create_app(settings: AppSettings | None = None) -> FastAPI:
+def create_app(settings: AppSettings | None = None) -> fastapi.FastAPI:
     """Instantiate and configure the FastAPI application."""
     cfg = settings or get_settings()
     configure_logging(cfg.LOG_LEVEL)
     configure_telemetry(cfg)
 
-    application = FastAPI(
+    application = fastapi.FastAPI(
         title=cfg.APP_NAME,
         version=cfg.APP_VERSION,
         docs_url="/docs",

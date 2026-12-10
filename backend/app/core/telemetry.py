@@ -69,12 +69,16 @@ def configure_telemetry(settings: AppSettings) -> bool:
     if _TELEMETRY_STATE["configured"]:
         return True
 
-    conn_str = settings.APPLICATIONINSIGHTS_CONNECTION_STRING.strip()
+    conn_str = settings.APPLICATIONINSIGHTS_CONNECTION_STRING.strip().strip("\"'").rstrip(";")
     if not conn_str or settings.APP_ENV == "test":
         return False
 
     try:
-        configure_azure_monitor(connection_string=conn_str, logger_name="app")
+        configure_azure_monitor(
+            connection_string=conn_str,
+            logger_name="app",
+            enable_live_metrics=True,
+        )
     except ValueError as exc:
         logger.warning("Invalid APPLICATIONINSIGHTS_CONNECTION_STRING; telemetry disabled: %s", exc)
         return False

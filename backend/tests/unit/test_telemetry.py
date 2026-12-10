@@ -36,12 +36,16 @@ def test_configure_telemetry_initializes_azure_monitor_once(
     settings = AppSettings(
         _env_file=None,
         APP_ENV="production",
-        APPLICATIONINSIGHTS_CONNECTION_STRING="InstrumentationKey=00000000-0000-0000-0000-000000000000",
+        APPLICATIONINSIGHTS_CONNECTION_STRING=' "InstrumentationKey=00000000-0000-0000-0000-000000000000;" ',
     )
     with patch("app.core.telemetry.configure_azure_monitor") as mock_cfg:
         assert telemetry.configure_telemetry(settings) is True
         assert telemetry.configure_telemetry(settings) is True
-        mock_cfg.assert_called_once()
+        mock_cfg.assert_called_once_with(
+            connection_string="InstrumentationKey=00000000-0000-0000-0000-000000000000",
+            logger_name="app",
+            enable_live_metrics=True,
+        )
 
 
 @pytest.mark.unit
