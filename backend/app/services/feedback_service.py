@@ -1,21 +1,18 @@
-"""Feedback recording service emitting structured audit events."""
+"""Feedback recording service emitting structured audit and telemetry events."""
 
-from app.core.logging import get_logger
+from app.core.telemetry import record_feedback_telemetry
 from app.schemas.api_schemas import FeedbackRequest, FeedbackResponse
-
-logger = get_logger(__name__)
 
 
 class FeedbackService:
-    """Records employee quality feedback via structured telemetry logs."""
+    """Records employee quality feedback via structured telemetry events."""
 
     def record_feedback(self, request: FeedbackRequest) -> FeedbackResponse:
-        """Emit feedback audit log event without requiring an MVP database."""
-        logger.info(
-            "user_feedback request_id=%s rating=%s category=%s has_comment=%s",
-            request.request_id,
-            request.rating,
-            request.category or "none",
-            bool(request.comment),
+        """Emit feedback telemetry event without requiring an MVP database."""
+        record_feedback_telemetry(
+            request_id=request.request_id,
+            rating=request.rating,
+            category=request.category,
+            has_comment=bool(request.comment),
         )
         return FeedbackResponse(status="recorded", request_id=request.request_id)

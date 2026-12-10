@@ -12,12 +12,14 @@ from app.api.router import build_api_router
 from app.config.settings import AppSettings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
+from app.core.telemetry import configure_telemetry
 
 
 def create_app(settings: AppSettings | None = None) -> FastAPI:
     """Instantiate and configure the FastAPI application."""
     cfg = settings or get_settings()
     configure_logging(cfg.LOG_LEVEL)
+    configure_telemetry(cfg)
 
     application = FastAPI(
         title=cfg.APP_NAME,
