@@ -154,3 +154,13 @@ class FeedbackResponse(BaseModel):
 
     status: str
     request_id: str
+
+
+class AuthConfigResponse(BaseModel):
+    """Public Microsoft Entra ID configuration for browser SPA sign-in."""
+
+    auth_enabled: bool
+    tenant_id: str = ""
+    client_id: str = ""
+    audience: str = ""
+    scope: str = ""

@@ -26,3 +26,6 @@ tiktoken>=0.8.0,<1.0.0
 
 # Observability (Azure Monitor / Application Insights)
 azure-monitor-opentelemetry>=1.6.0,<2.0.0
+
+# Microsoft Entra ID JWT Verification
+PyJWT[crypto]>=2.9.0,<3.0.0

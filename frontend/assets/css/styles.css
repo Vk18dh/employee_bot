@@ -269,6 +269,12 @@ body {
   transform: scale(0.96);
 }
 
+.auth-pill.signed-in {
+  background: rgba(37, 99, 235, 0.1);
+  color: var(--accent-blue);
+  border-color: rgba(37, 99, 235, 0.24);
+}
+
 /* ==========================================================================
    Main Chat Stage & Error Toast
    ========================================================================== */

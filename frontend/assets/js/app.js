@@ -1,4 +1,5 @@
-import { checkHealth, sendChatQuestion, submitFeedback } from "./apiClient.js";
+import { API_BASE, checkHealth, sendChatQuestion, submitFeedback } from "./apiClient.js";
+import { AuthManager } from "./authManager.js";
 import { StateManager } from "./stateManager.js";
 import {
   cancelActiveReveal,
@@ -8,6 +9,7 @@ import {
 } from "./uiRenderer.js";
 
 const state = new StateManager();
+const authManager = new AuthManager(API_BASE);
 let conversationEpoch = 0;
 
 const elements = {
@@ -18,6 +20,7 @@ const elements = {
   categorySelect: document.getElementById("category-select"),
   charCounter: document.getElementById("char-counter"),
   sendBtn: document.getElementById("send-btn"),
+  authBtn: document.getElementById("auth-btn"),
   clearBtn: document.getElementById("clear-chat-btn"),
   errorBanner: document.getElementById("error-banner"),
   errorText: document.getElementById("error-text"),
@@ -60,7 +63,8 @@ function setLoading(loading) {
 }
 
 async function handleFeedback(requestId, rating) {
-  await submitFeedback({ requestId, rating });
+  const accessToken = await authManager.getAccessToken();
+  await submitFeedback({ requestId, rating, accessToken });
 }
 
 function restoreConversation() {
@@ -102,10 +106,13 @@ async function submitQuestion(rawQuestion) {
   renderLoadingIndicator(elements.chatMessages);
 
   try {
+    const accessToken = await authManager.getAccessToken();
+    updateAuthUi();
     const response = await sendChatQuestion({
       question,
       conversationHistory: apiHistory,
       policyCategory: elements.categorySelect.value,
+      accessToken,
     });
     if (requestEpoch !== conversationEpoch) {
       return;
@@ -152,7 +159,38 @@ async function initHealthStatus() {
   }
 }
 
+function updateAuthUi() {
+  if (!authManager.enabled) {
+    elements.authBtn.classList.add("hidden");
+    return;
+  }
+  elements.authBtn.classList.remove("hidden");
+  const signedIn = Boolean(authManager.account);
+  elements.authBtn.classList.toggle("signed-in", signedIn);
+  elements.authBtn.textContent = signedIn
+    ? `${authManager.getDisplayName()} (Sign out)`
+    : "Sign in with Microsoft";
+}
+
+async function initAuth() {
+  await authManager.init();
+  updateAuthUi();
+}
+
 function bindEvents() {
+  elements.authBtn.addEventListener("click", async () => {
+    try {
+      clearError();
+      if (authManager.account) {
+        await authManager.signOut();
+      } else {
+        await authManager.signIn();
+      }
+      updateAuthUi();
+    } catch (err) {
+      showError(err.message || "Microsoft sign-in failed.");
+    }
+  });
   elements.chatForm.addEventListener("submit", (event) => {
     event.preventDefault();
     submitQuestion(elements.questionInput.value);
@@ -194,4 +232,5 @@ function bindEvents() {
 
 restoreConversation();
 bindEvents();
+initAuth();
 initHealthStatus();

@@ -220,3 +220,39 @@ def test_feedback_endpoint(test_client: TestClient) -> None:
     )
     assert resp.status_code == 202
     assert resp.json()["status"] == "recorded"
+
+
+@pytest.mark.integration
+def test_auth_config_endpoint(test_client: TestClient) -> None:
+    """Auth config endpoint exposes non-secret Entra discovery metadata."""
+    resp = test_client.get("/api/v1/auth/config")
+    assert resp.status_code == 200
+    assert resp.json() == {
+        "auth_enabled": False,
+        "tenant_id": "",
+        "client_id": "",
+        "audience": "",
+        "scope": "",
+    }
+
+    entra_settings = AppSettings(
+        _env_file=None,
+        APP_ENV="test",
+        AUTH_ENABLED=True,
+        ENTRA_TENANT_ID="tenant-123",
+        ENTRA_CLIENT_ID="client-456",
+        ENTRA_AUDIENCE="api://client-456",
+    )
+    test_client.app.dependency_overrides[get_settings] = lambda: entra_settings  # type: ignore[union-attr]
+    try:
+        enabled_resp = test_client.get("/api/v1/auth/config")
+        assert enabled_resp.status_code == 200
+        assert enabled_resp.json() == {
+            "auth_enabled": True,
+            "tenant_id": "tenant-123",
+            "client_id": "client-456",
+            "audience": "api://client-456",
+            "scope": "api://client-456/access_as_user",
+        }
+    finally:
+        test_client.app.dependency_overrides.pop(get_settings, None)  # type: ignore[union-attr]

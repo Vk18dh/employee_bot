@@ -1,5 +1,11 @@
 """Unit tests for AppSettings and MVP/Entra security boundaries."""
 
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from cryptography.hazmat.primitives.asymmetric import rsa
+import jwt
 import pytest
 
 from app.config.settings import AppSettings
@@ -74,3 +80,72 @@ def test_keyless_managed_identity_configuration_readiness() -> None:
         AZURE_STORAGE_CONNECTION_STRING="DefaultEndpointsProtocol=https;...",
     )
     assert missing_account.is_blob_configured() is False
+
+
+@pytest.mark.unit
+def test_entra_jwt_rs256_validation_and_role_enforcement() -> None:
+    """Valid Entra RS256 JWTs resolve roles; expired/unauthorized tokens fail cleanly."""
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public_key = private_key.public_key()
+    tenant_id = "11111111-1111-1111-1111-111111111111"
+    client_id = "22222222-2222-2222-2222-222222222222"
+
+    settings = AppSettings(
+        _env_file=None,
+        AUTH_ENABLED=True,
+        ENTRA_TENANT_ID=tenant_id,
+        ENTRA_CLIENT_ID=client_id,
+        ENTRA_AUDIENCE=f"api://{client_id}",
+    )
+    provider = MvpAuthProvider(settings)
+
+    now = datetime.now(timezone.utc)
+    employee_token = jwt.encode(
+        {
+            "oid": "emp-oid-1",
+            "aud": f"api://{client_id}",
+            "iss": f"https://login.microsoftonline.com/{tenant_id}/v2.0",
+            "exp": now + timedelta(minutes=15),
+            "roles": [],
+        },
+        private_key,
+        algorithm="RS256",
+    )
+    admin_token = jwt.encode(
+        {
+            "oid": "hr-oid-9",
+            "aud": client_id,
+            "iss": f"https://sts.windows.net/{tenant_id}/",
+            "exp": now + timedelta(minutes=15),
+            "roles": ["HR.Admin"],
+        },
+        private_key,
+        algorithm="RS256",
+    )
+    expired_token = jwt.encode(
+        {
+            "oid": "emp-oid-1",
+            "aud": client_id,
+            "iss": f"https://login.microsoftonline.com/{tenant_id}/v2.0",
+            "exp": now - timedelta(minutes=5),
+        },
+        private_key,
+        algorithm="RS256",
+    )
+
+    fake_jwk = SimpleNamespace(get_signing_key_from_jwt=lambda _tok: SimpleNamespace(key=public_key))
+    with patch("app.core.security._get_jwk_client", return_value=fake_jwk):
+        emp = provider.authenticate_employee(f"Bearer {employee_token}")
+        assert emp.user_id == "emp-oid-1"
+        assert emp.roles == [ROLE_EMPLOYEE]
+        assert emp.is_authenticated is True
+
+        with pytest.raises(AuthorizationError):
+            provider.authenticate_admin(None, f"Bearer {employee_token}")
+
+        admin = provider.authenticate_admin(None, f"Bearer {admin_token}")
+        assert admin.user_id == "hr-oid-9"
+        assert ROLE_HR_ADMIN in admin.roles
+
+        with pytest.raises(AuthenticationError):
+            provider.authenticate_employee(f"Bearer {expired_token}")

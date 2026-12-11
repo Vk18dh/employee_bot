@@ -1,7 +1,11 @@
 """Authentication, RBAC context, and MVP-to-Entra-ID security boundary."""
 
+from functools import lru_cache
 import hmac
-from typing import NoReturn, Protocol
+from typing import Any, Protocol
+
+import jwt
+from jwt import PyJWKClient, PyJWTError
 
 from app.config.settings import AppSettings
 from app.core.exceptions import AuthenticationError, AuthorizationError
@@ -9,6 +13,7 @@ from app.models.domain import UserContext
 
 ROLE_EMPLOYEE = "employee"
 ROLE_HR_ADMIN = "hr_admin"
+_ENTRA_ADMIN_ROLE_ALIASES = frozenset({"hr_admin", "hr.admin", "hradmin"})
 
 
 class AuthProvider(Protocol):
@@ -26,15 +31,15 @@ class AuthProvider(Protocol):
 
 
 class MvpAuthProvider:
-    """MVP authentication provider using open internal employee access and Admin API key."""
+    """Supports MVP open/API-key auth and Microsoft Entra ID JWT validation."""
 
     def __init__(self, settings: AppSettings) -> None:
         self._settings = settings
 
     def authenticate_employee(self, authorization_header: str | None) -> UserContext:
-        """Return default Employee UserContext in MVP mode (AUTH_ENABLED=false)."""
+        """Resolve Employee UserContext via Entra ID JWT or MVP fallback."""
         if self._settings.AUTH_ENABLED:
-            _validate_entra_token(authorization_header, self._settings)
+            return _validate_entra_token(authorization_header, self._settings)
         return UserContext(user_id="mvp-employee", roles=[ROLE_EMPLOYEE], is_authenticated=False)
 
     def authenticate_admin(
@@ -44,7 +49,10 @@ class MvpAuthProvider:
     ) -> UserContext:
         """Validate HR Admin privileges via Entra ID (when enabled) or X-Admin-API-Key."""
         if self._settings.AUTH_ENABLED:
-            _validate_entra_token(authorization_header, self._settings)
+            user = _validate_entra_token(authorization_header, self._settings)
+            if ROLE_HR_ADMIN not in user.roles:
+                raise AuthorizationError("HR Administrator role (HR.Admin) is required.")
+            return user
 
         expected_key = self._settings.HR_ADMIN_API_KEY
         if not expected_key:
@@ -61,18 +69,72 @@ class MvpAuthProvider:
         )
 
 
+@lru_cache(maxsize=4)
+def _get_jwk_client(tenant_id: str) -> PyJWKClient:
+    """Return cached PyJWKClient for a Microsoft Entra ID tenant."""
+    jwks_url = f"https://login.microsoftonline.com/{tenant_id}/discovery/v2.0/keys"
+    return PyJWKClient(jwks_url, cache_keys=True)
+
+
+def _allowed_audiences(settings: AppSettings) -> list[str]:
+    """Return accepted audience values for the configured Entra ID app registration."""
+    candidates = [
+        value.strip()
+        for value in (settings.ENTRA_AUDIENCE, settings.ENTRA_CLIENT_ID)
+        if value and value.strip()
+    ]
+    return list(dict.fromkeys(candidates))
+
+
+def _allowed_issuers(tenant_id: str) -> list[str]:
+    """Return accepted Entra ID v2 and v1 issuer URLs for the tenant."""
+    return [
+        f"https://login.microsoftonline.com/{tenant_id}/v2.0",
+        f"https://sts.windows.net/{tenant_id}/",
+    ]
+
+
+def _extract_roles(claims: dict[str, Any]) -> list[str]:
+    """Map Entra App Roles claims into internal employee/hr_admin roles."""
+    roles = [ROLE_EMPLOYEE]
+    raw_roles = claims.get("roles")
+    if isinstance(raw_roles, list):
+        normalized = {str(role).strip().lower() for role in raw_roles}
+        if normalized & _ENTRA_ADMIN_ROLE_ALIASES:
+            roles.append(ROLE_HR_ADMIN)
+    return roles
+
+
 def _validate_entra_token(
     authorization_header: str | None,
     settings: AppSettings,
-) -> NoReturn:
-    """Validate Microsoft Entra ID Bearer JWT when AUTH_ENABLED=true.
-
-    Full JWKS signature verification is implemented in the production Entra ID phase.
-    """
+) -> UserContext:
+    """Validate Microsoft Entra ID Bearer JWT signature, issuer, audience, and expiry."""
     if not authorization_header or not authorization_header.startswith("Bearer "):
         raise AuthenticationError("Missing Bearer token.")
     if not settings.ENTRA_TENANT_ID or not settings.ENTRA_CLIENT_ID:
         raise AuthenticationError("Microsoft Entra ID settings are incomplete.")
-    raise AuthenticationError(
-        "Microsoft Entra ID JWT validation requires production OIDC verifier activation."
+
+    token = authorization_header.removeprefix("Bearer ").strip()
+    if not token:
+        raise AuthenticationError("Missing Bearer token.")
+
+    tenant_id = settings.ENTRA_TENANT_ID.strip()
+    try:
+        signing_key = _get_jwk_client(tenant_id).get_signing_key_from_jwt(token)
+        claims = jwt.decode(
+            token,
+            signing_key.key,
+            algorithms=["RS256"],
+            audience=_allowed_audiences(settings),
+            issuer=_allowed_issuers(tenant_id),
+        )
+    except PyJWTError as exc:
+        raise AuthenticationError("Invalid or expired Microsoft Entra ID token.") from exc
+
+    user_id = str(claims.get("oid") or claims.get("sub") or "entra-user")
+    return UserContext(
+        user_id=user_id,
+        roles=_extract_roles(claims),
+        is_authenticated=True,
     )

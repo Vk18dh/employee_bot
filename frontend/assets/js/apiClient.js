@@ -1,4 +1,12 @@
-const API_BASE = (window.APP_CONFIG?.API_BASE_URL || "/api/v1").replace(/\/+$/, "");
+export const API_BASE = (window.APP_CONFIG?.API_BASE_URL || "/api/v1").replace(/\/+$/, "");
+
+function buildAuthHeaders(accessToken) {
+  const headers = { "Content-Type": "application/json" };
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
+  }
+  return headers;
+}
 
 /**
  * Thin REST client communicating with the FastAPI backend.
@@ -11,14 +19,19 @@ export async function checkHealth() {
   return response.json();
 }
 
-export async function sendChatQuestion({ question, conversationHistory, policyCategory }) {
+export async function sendChatQuestion({
+  question,
+  conversationHistory,
+  policyCategory,
+  accessToken = null,
+}) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 35000);
 
   try {
     const response = await fetch(`${API_BASE}/chat`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: buildAuthHeaders(accessToken),
       signal: controller.signal,
       body: JSON.stringify({
         question,
@@ -29,6 +42,11 @@ export async function sendChatQuestion({ question, conversationHistory, policyCa
 
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
+      if (response.status === 401 || response.status === 403) {
+        throw new Error(
+          data?.error?.message || "Please sign in with your Microsoft account to continue."
+        );
+      }
       const msg = data?.error?.message || `Request failed with status ${response.status}`;
       throw new Error(msg);
     }
@@ -43,10 +61,10 @@ export async function sendChatQuestion({ question, conversationHistory, policyCa
   }
 }
 
-export async function submitFeedback({ requestId, rating }) {
+export async function submitFeedback({ requestId, rating, accessToken = null }) {
   const response = await fetch(`${API_BASE}/feedback`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: buildAuthHeaders(accessToken),
     body: JSON.stringify({ request_id: requestId, rating }),
   });
   if (!response.ok) {
