@@ -62,6 +62,7 @@ class AppSettings(BaseSettings):
     AZURE_USE_MANAGED_IDENTITY: bool = False
     AUTH_ENABLED: bool = False
     HR_ADMIN_API_KEY: str = ""
+    EVENT_GRID_WEBHOOK_TOKEN: str = ""
     ENTRA_TENANT_ID: str = ""
     ENTRA_CLIENT_ID: str = ""
     ENTRA_AUDIENCE: str = ""

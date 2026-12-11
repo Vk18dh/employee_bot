@@ -118,6 +118,7 @@ def test_client() -> TestClient:
         "chunks_deleted": 0,
         "content_hash": "abc",
     }
+    doc_service.handle_event_grid_events.return_value = {"validationResponse": "code-999"}
 
     health_service = MagicMock()
     health_service.get_liveness.return_value = {
@@ -279,3 +280,34 @@ def test_auth_me_endpoint_reports_hr_admin_flag(test_client: TestClient) -> None
         }
     finally:
         test_client.app.dependency_overrides.pop(get_employee_user, None)  # type: ignore[union-attr]
+
+
+@pytest.mark.integration
+def test_event_grid_webhook_validation_and_token_security(test_client: TestClient) -> None:
+    """Event Grid webhook rejects bad tokens, validates handshakes, and routes events."""
+    eg_settings = AppSettings(
+        _env_file=None,
+        APP_ENV="test",
+        EVENT_GRID_WEBHOOK_TOKEN="eg-secret-xyz",
+    )
+    test_client.app.dependency_overrides[get_settings] = lambda: eg_settings  # type: ignore[union-attr]
+    try:
+        denied = test_client.post(
+            "/api/v1/documents/events/blob-created",
+            json=[{"eventType": "Microsoft.EventGrid.SubscriptionValidationEvent"}],
+        )
+        assert denied.status_code == 403
+
+        valid = test_client.post(
+            "/api/v1/documents/events/blob-created?token=eg-secret-xyz",
+            json=[
+                {
+                    "eventType": "Microsoft.EventGrid.SubscriptionValidationEvent",
+                    "data": {"validationCode": "code-999"},
+                }
+            ],
+        )
+        assert valid.status_code == 200
+        assert valid.json() == {"validationResponse": "code-999"}
+    finally:
+        test_client.app.dependency_overrides.pop(get_settings, None)  # type: ignore[union-attr]

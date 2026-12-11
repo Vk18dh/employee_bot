@@ -1,11 +1,15 @@
 """HR Administrator document management and ingestion endpoints."""
 
-from typing import Annotated
+from typing import Annotated, Any
 
 import anyio
-from fastapi import APIRouter, Depends, File, Form, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, Form, UploadFile, status
 
-from app.api.dependencies import get_document_service, get_hr_admin_user
+from app.api.dependencies import (
+    get_document_service,
+    get_hr_admin_user,
+    verify_event_grid_webhook,
+)
 from app.models.domain import UserContext
 from app.schemas.api_schemas import (
     DeleteDocumentResponse,
@@ -80,3 +84,14 @@ async def delete_document(
 ) -> DeleteDocumentResponse:
     """Delete a policy document from Azure AI Search and Azure Blob Storage."""
     return await anyio.to_thread.run_sync(doc_service.delete_document, document_id)
+
+
+@router.post("/events/blob-created", status_code=status.HTTP_200_OK)
+async def handle_blob_event_grid_webhook(
+    _verified: Annotated[None, Depends(verify_event_grid_webhook)],
+    doc_service: Annotated[DocumentService, Depends(get_document_service)],
+    payload: Annotated[list[dict[str, Any]] | dict[str, Any], Body(...)],
+) -> dict[str, str | int]:
+    """Receive Azure Event Grid Storage notifications to auto-index or delete policy blobs."""
+    events = payload if isinstance(payload, list) else [payload]
+    return await anyio.to_thread.run_sync(doc_service.handle_event_grid_events, events)

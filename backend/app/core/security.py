@@ -138,3 +138,15 @@ def _validate_entra_token(
         roles=_extract_roles(claims),
         is_authenticated=True,
     )
+
+
+def validate_event_grid_token(
+    provided_token: str | None,
+    settings: AppSettings,
+) -> None:
+    """Authorize Azure Event Grid webhook requests via shared secret token."""
+    expected = settings.EVENT_GRID_WEBHOOK_TOKEN.strip()
+    if not expected:
+        raise AuthorizationError("Event Grid webhook token is not configured on the server.")
+    if not provided_token or not hmac.compare_digest(provided_token.strip(), expected):
+        raise AuthorizationError("Invalid or missing Event Grid webhook token.")

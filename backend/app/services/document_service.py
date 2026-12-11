@@ -1,9 +1,12 @@
 """HR Administrator document management orchestration service."""
 
 from pathlib import Path
+from typing import Any
+from urllib.parse import unquote, urlsplit
 
 from app.config.settings import AppSettings
 from app.core.exceptions import DocumentNotFoundError, IngestionError
+from app.core.logging import get_logger
 from app.ingestion.blob_storage import BlobStorageClient
 from app.ingestion.extractors import SUPPORTED_EXTENSIONS
 from app.ingestion.pipeline import IngestionPipeline
@@ -15,6 +18,9 @@ from app.schemas.api_schemas import (
     IngestBatchResponse,
     UploadDocumentResponse,
 )
+from app.utils.hashing import slugify_document_id
+
+logger = get_logger(__name__)
 
 
 class DocumentService:
@@ -145,3 +151,54 @@ class DocumentService:
             chunks_removed=chunks_removed,
             blob_deleted=blob_deleted,
         )
+
+    def handle_event_grid_events(self, events: list[dict[str, Any]]) -> dict[str, str | int]:
+        """Handle Event Grid subscription validation and BlobCreated/BlobDeleted sync."""
+        for event in events:
+            event_type = str(event.get("eventType") or event.get("type") or "")
+            if event_type == "Microsoft.EventGrid.SubscriptionValidationEvent":
+                validation_code = str(event.get("data", {}).get("validationCode", ""))
+                return {"validationResponse": validation_code}
+
+        processed = skipped = deleted = failed = 0
+        for event in events:
+            event_type = str(event.get("eventType") or event.get("type") or "")
+            blob_name = self._extract_blob_name(event)
+            if not blob_name or Path(blob_name).suffix.lower() not in SUPPORTED_EXTENSIONS:
+                skipped += 1
+                continue
+
+            if event_type == "Microsoft.Storage.BlobCreated":
+                outcome = self.trigger_ingestion(blob_name=blob_name, force_reindex=False)
+                processed += outcome.processed
+                skipped += outcome.skipped
+                failed += outcome.failed
+            elif event_type == "Microsoft.Storage.BlobDeleted":
+                doc_id = slugify_document_id(Path(blob_name).name)
+                removed = self._indexer.delete_document_chunks(doc_id)
+                logger.info("Event Grid deleted document_id=%s chunks=%d", doc_id, removed)
+                deleted += 1 if removed > 0 else 0
+            else:
+                skipped += 1
+
+        return {
+            "processed": processed,
+            "skipped": skipped,
+            "deleted": deleted,
+            "failed": failed,
+        }
+
+    def _extract_blob_name(self, event: dict[str, Any]) -> str | None:
+        """Extract container-relative blob name from Event Grid subject or data URL."""
+        container = self._settings.AZURE_STORAGE_CONTAINER_NAME
+        marker = f"/blobServices/default/containers/{container}/blobs/"
+        subject = unquote(str(event.get("subject") or ""))
+        if marker in subject:
+            return subject.split(marker, maxsplit=1)[1].lstrip("/")
+
+        blob_url = unquote(str(event.get("data", {}).get("url") or ""))
+        url_prefix = f"/{container}/"
+        path = urlsplit(blob_url).path
+        if path.startswith(url_prefix):
+            return path[len(url_prefix) :].lstrip("/")
+        return None

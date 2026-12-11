@@ -4,10 +4,10 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import Depends, Header, Request
+from fastapi import Depends, Header, Query, Request
 
 from app.config.settings import AppSettings, get_settings
-from app.core.security import MvpAuthProvider
+from app.core.security import MvpAuthProvider, validate_event_grid_token
 from app.guardrails.input_guardrails import InputGuardrail
 from app.guardrails.output_guardrails import OutputGuardrail
 from app.ingestion.blob_storage import BlobStorageClient
@@ -89,6 +89,15 @@ def get_hr_admin_user(
 ) -> UserContext:
     """Authenticate and authorize HR Administrator UserContext."""
     return MvpAuthProvider(settings).authenticate_admin(x_admin_api_key, authorization)
+
+
+def verify_event_grid_webhook(
+    settings: Annotated[AppSettings, Depends(get_settings)],
+    token: Annotated[str | None, Query()] = None,
+    x_eventgrid_token: Annotated[str | None, Header(alias="X-EventGrid-Token")] = None,
+) -> None:
+    """Authorize Azure Event Grid webhook calls via query/header token."""
+    validate_event_grid_token(token or x_eventgrid_token, settings)
 
 
 def get_chat_service(

@@ -14,7 +14,7 @@ from app.core.exceptions import DocumentNotFoundError, ExternalServiceError, Ing
 from app.ingestion.blob_storage import BlobStorageClient
 from app.ingestion.embedder import EmbeddingClient
 from app.ingestion.search_indexer import SearchIndexer
-from app.models.domain import DocumentChunk, DocumentMetadata, TokenUsage
+from app.models.domain import DocumentChunk, DocumentMetadata, IngestionItemResult, TokenUsage
 from app.rag.llm_client import LLMClient
 from app.schemas.api_schemas import FeedbackRequest
 from app.services.document_service import DocumentService
@@ -222,3 +222,58 @@ def test_managed_identity_and_key_credential_resolution() -> None:
             api_version=rbac_settings.AZURE_OPENAI_API_VERSION,
             timeout=25.0,
         )
+
+
+@pytest.mark.unit
+def test_document_service_handles_event_grid_events() -> None:
+    """Event Grid handler validates subscriptions, ingests new PDFs, and deletes removed ones."""
+    settings = AppSettings(_env_file=None, AZURE_STORAGE_CONTAINER_NAME="hr-policies")
+    blob_client = MagicMock()
+    indexer = MagicMock()
+    indexer.delete_document_chunks.return_value = 3
+    ingestion_pipeline = MagicMock()
+    ingestion_pipeline.ingest_from_blob.return_value = [
+        IngestionItemResult(
+            document_id="pet-care-pdf",
+            source_filename="Pet_Care.pdf",
+            status="indexed",
+            chunks_indexed=4,
+            content_hash="abc",
+        )
+    ]
+    doc_service = DocumentService(settings, blob_client, indexer, ingestion_pipeline)
+
+    handshake = doc_service.handle_event_grid_events(
+        [
+            {
+                "eventType": "Microsoft.EventGrid.SubscriptionValidationEvent",
+                "data": {"validationCode": "val-code-123"},
+            }
+        ]
+    )
+    assert handshake == {"validationResponse": "val-code-123"}
+
+    summary = doc_service.handle_event_grid_events(
+        [
+            {
+                "eventType": "Microsoft.Storage.BlobCreated",
+                "subject": "/blobServices/default/containers/hr-policies/blobs/Pet_Care.pdf",
+                "data": {},
+            },
+            {
+                "eventType": "Microsoft.Storage.BlobCreated",
+                "subject": "/blobServices/default/containers/hr-policies/blobs/logo.png",
+                "data": {},
+            },
+            {
+                "eventType": "Microsoft.Storage.BlobDeleted",
+                "subject": "/blobServices/default/containers/hr-policies/blobs/Old_Policy.pdf",
+                "data": {},
+            },
+        ]
+    )
+    assert summary == {"processed": 1, "skipped": 1, "deleted": 1, "failed": 0}
+    ingestion_pipeline.ingest_from_blob.assert_called_once_with(
+        blob_name="Pet_Care.pdf", force_reindex=False
+    )
+    indexer.delete_document_chunks.assert_called_once_with("old-policy-pdf")
