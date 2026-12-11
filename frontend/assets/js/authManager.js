@@ -1,22 +1,42 @@
-const MSAL_CDN_URL = "https://alcdn.msauth.net/browser/2.39.0/js/msal-browser.min.js";
+const MSAL_CDN_URLS = [
+  "https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js",
+  "https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.39.0/lib/msal-browser.min.js",
+];
 
 let msalLoadPromise = null;
 
-function loadMsalScript() {
+function loadScriptFromUrl(url) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = url;
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error(`Failed to load ${url}`));
+    document.head.appendChild(script);
+  });
+}
+
+async function loadMsalScript() {
   if (window.msal?.PublicClientApplication) {
-    return Promise.resolve();
+    return;
   }
   if (!msalLoadPromise) {
-    msalLoadPromise = new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = MSAL_CDN_URL;
-      script.async = true;
-      script.onload = () => resolve();
-      script.onerror = () => reject(new Error("Failed to load Microsoft Sign-In library."));
-      document.head.appendChild(script);
-    });
+    msalLoadPromise = (async () => {
+      for (const url of MSAL_CDN_URLS) {
+        try {
+          await loadScriptFromUrl(url);
+          if (window.msal?.PublicClientApplication) {
+            return;
+          }
+        } catch {
+          // Try next verified CDN mirror.
+        }
+      }
+      msalLoadPromise = null;
+      throw new Error("Failed to load Microsoft Sign-In library.");
+    })();
   }
-  return msalLoadPromise;
+  await msalLoadPromise;
 }
 
 /**
@@ -29,6 +49,25 @@ export class AuthManager {
     this.config = null;
     this.msalApp = null;
     this.account = null;
+  }
+
+  async _ensureMsalApp() {
+    if (this.msalApp) {
+      return this.msalApp;
+    }
+    await loadMsalScript();
+    this.msalApp = new window.msal.PublicClientApplication({
+      auth: {
+        clientId: this.config.client_id,
+        authority: `https://login.microsoftonline.com/${this.config.tenant_id}`,
+        redirectUri: window.location.origin,
+      },
+      cache: {
+        cacheLocation: "sessionStorage",
+        storeAuthStateInCookie: false,
+      },
+    });
+    return this.msalApp;
   }
 
   async init() {
@@ -44,32 +83,19 @@ export class AuthManager {
       }
 
       this.config = data;
-      await loadMsalScript();
+      this.enabled = true;
 
-      this.msalApp = new window.msal.PublicClientApplication({
-        auth: {
-          clientId: data.client_id,
-          authority: `https://login.microsoftonline.com/${data.tenant_id}`,
-          redirectUri: window.location.origin,
-        },
-        cache: {
-          cacheLocation: "sessionStorage",
-          storeAuthStateInCookie: false,
-        },
-      });
-
-      const redirectResult = await this.msalApp.handleRedirectPromise();
+      const msalApp = await this._ensureMsalApp();
+      const redirectResult = await msalApp.handleRedirectPromise();
       if (redirectResult?.account) {
         this.account = redirectResult.account;
       } else {
-        const accounts = this.msalApp.getAllAccounts();
+        const accounts = msalApp.getAllAccounts();
         this.account = accounts.length > 0 ? accounts[0] : null;
       }
-      this.enabled = true;
       return true;
     } catch {
-      this.enabled = false;
-      return false;
+      return this.enabled;
     }
   }
 
@@ -92,16 +118,17 @@ export class AuthManager {
   }
 
   async signIn() {
-    if (!this.enabled || !this.msalApp) {
+    if (!this.enabled) {
       return null;
     }
+    const msalApp = await this._ensureMsalApp();
     try {
-      const result = await this.msalApp.loginPopup({ scopes: this._scopes() });
+      const result = await msalApp.loginPopup({ scopes: this._scopes() });
       this.account = result.account;
       return this.account;
     } catch (err) {
       if (err?.errorCode === "popup_window_error" || err?.errorCode === "empty_window_error") {
-        await this.msalApp.loginRedirect({ scopes: this._scopes() });
+        await msalApp.loginRedirect({ scopes: this._scopes() });
         return null;
       }
       throw err;
@@ -109,18 +136,20 @@ export class AuthManager {
   }
 
   async signOut() {
-    if (!this.enabled || !this.msalApp || !this.account) {
+    if (!this.enabled || !this.account) {
       return;
     }
+    const msalApp = await this._ensureMsalApp();
     const current = this.account;
     this.account = null;
-    await this.msalApp.logoutPopup({ account: current });
+    await msalApp.logoutPopup({ account: current });
   }
 
   async getAccessToken() {
-    if (!this.enabled || !this.msalApp) {
+    if (!this.enabled) {
       return null;
     }
+    const msalApp = await this._ensureMsalApp();
     if (!this.account) {
       await this.signIn();
     }
@@ -129,10 +158,10 @@ export class AuthManager {
     }
     const request = { scopes: this._scopes(), account: this.account };
     try {
-      const tokenResp = await this.msalApp.acquireTokenSilent(request);
+      const tokenResp = await msalApp.acquireTokenSilent(request);
       return tokenResp.accessToken;
     } catch {
-      const tokenResp = await this.msalApp.acquireTokenPopup(request);
+      const tokenResp = await msalApp.acquireTokenPopup(request);
       this.account = tokenResp.account;
       return tokenResp.accessToken;
     }
