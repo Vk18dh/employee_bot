@@ -1,5 +1,12 @@
-import { API_BASE, checkHealth, sendChatQuestion, submitFeedback } from "./apiClient.js";
+import {
+  API_BASE,
+  checkHealth,
+  fetchCurrentUser,
+  sendChatQuestion,
+  submitFeedback,
+} from "./apiClient.js";
 import { AuthManager } from "./authManager.js";
+import { HrAdminPanel } from "./hrAdmin.js";
 import { StateManager } from "./stateManager.js";
 import {
   cancelActiveReveal,
@@ -10,6 +17,7 @@ import {
 
 const state = new StateManager();
 const authManager = new AuthManager(API_BASE);
+const hrAdminPanel = new HrAdminPanel(authManager);
 let conversationEpoch = 0;
 
 const elements = {
@@ -20,6 +28,7 @@ const elements = {
   categorySelect: document.getElementById("category-select"),
   charCounter: document.getElementById("char-counter"),
   sendBtn: document.getElementById("send-btn"),
+  hrDocsBtn: document.getElementById("hr-docs-btn"),
   authBtn: document.getElementById("auth-btn"),
   clearBtn: document.getElementById("clear-chat-btn"),
   errorBanner: document.getElementById("error-banner"),
@@ -108,6 +117,9 @@ async function submitQuestion(rawQuestion) {
   try {
     const accessToken = await authManager.getAccessToken();
     updateAuthUi();
+    if (elements.hrDocsBtn.classList.contains("hidden")) {
+      refreshAdminCapabilities();
+    }
     const response = await sendChatQuestion({
       question,
       conversationHistory: apiHistory,
@@ -162,6 +174,7 @@ async function initHealthStatus() {
 function updateAuthUi() {
   if (!authManager.enabled) {
     elements.authBtn.classList.add("hidden");
+    elements.hrDocsBtn.classList.add("hidden");
     return;
   }
   elements.authBtn.classList.remove("hidden");
@@ -170,14 +183,36 @@ function updateAuthUi() {
   elements.authBtn.textContent = signedIn
     ? `${authManager.getDisplayName()} (Sign out)`
     : "Sign in with Microsoft";
+  if (!signedIn) {
+    elements.hrDocsBtn.classList.add("hidden");
+  }
+}
+
+async function refreshAdminCapabilities() {
+  if (!authManager.enabled || !authManager.account) {
+    elements.hrDocsBtn.classList.add("hidden");
+    return;
+  }
+  try {
+    const accessToken = await authManager.getAccessToken();
+    const me = await fetchCurrentUser({ accessToken });
+    elements.hrDocsBtn.classList.toggle("hidden", !me.is_hr_admin);
+  } catch {
+    elements.hrDocsBtn.classList.add("hidden");
+  }
 }
 
 async function initAuth() {
   await authManager.init();
   updateAuthUi();
+  await refreshAdminCapabilities();
 }
 
 function bindEvents() {
+  elements.hrDocsBtn.addEventListener("click", () => {
+    hrAdminPanel.open();
+  });
+
   elements.authBtn.addEventListener("click", async () => {
     try {
       clearError();
@@ -187,6 +222,7 @@ function bindEvents() {
         await authManager.signIn();
       }
       updateAuthUi();
+      await refreshAdminCapabilities();
     } catch (err) {
       showError(err.message || "Microsoft sign-in failed.");
     }

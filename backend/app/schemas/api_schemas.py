@@ -164,3 +164,12 @@ class AuthConfigResponse(BaseModel):
     client_id: str = ""
     audience: str = ""
     scope: str = ""
+
+
+class AuthUserResponse(BaseModel):
+    """Resolved caller identity and RBAC role flags."""
+
+    user_id: str
+    roles: list[str]
+    is_hr_admin: bool
+    is_authenticated: bool

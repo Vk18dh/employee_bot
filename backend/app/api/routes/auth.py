@@ -4,8 +4,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
+from app.api.dependencies import get_employee_user
 from app.config.settings import AppSettings, get_settings
-from app.schemas.api_schemas import AuthConfigResponse
+from app.core.security import ROLE_HR_ADMIN
+from app.models.domain import UserContext
+from app.schemas.api_schemas import AuthConfigResponse, AuthUserResponse
 
 router = APIRouter(tags=["Auth"])
 
@@ -29,4 +32,17 @@ def get_auth_config(
         client_id=settings.ENTRA_CLIENT_ID.strip(),
         audience=settings.ENTRA_AUDIENCE.strip(),
         scope=_build_api_scope(settings.ENTRA_AUDIENCE, settings.ENTRA_CLIENT_ID),
+    )
+
+
+@router.get("/auth/me", response_model=AuthUserResponse)
+def get_current_user(
+    user: Annotated[UserContext, Depends(get_employee_user)],
+) -> AuthUserResponse:
+    """Return current authenticated user's resolved roles and HR Admin flag."""
+    return AuthUserResponse(
+        user_id=user.user_id,
+        roles=user.roles,
+        is_hr_admin=ROLE_HR_ADMIN in user.roles,
+        is_authenticated=user.is_authenticated,
     )

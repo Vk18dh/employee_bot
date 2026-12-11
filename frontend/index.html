@@ -31,6 +31,9 @@
           <span class="status-dot"></span>
           <span id="health-label">Checking...</span>
         </span>
+        <button id="hr-docs-btn" type="button" class="btn-glass hr-pill hidden" title="Manage HR Policy Documents">
+          HR Docs
+        </button>
         <button id="auth-btn" type="button" class="btn-glass auth-pill hidden" title="Microsoft Entra ID account">
           Sign in
         </button>
@@ -156,6 +159,60 @@
         </form>
       </div>
     </main>
+  </div>
+
+  <!-- HR Administrator Document Management Modal (visible only to HR.Admin users) -->
+  <div id="hr-docs-modal" class="glass-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="hr-docs-title">
+    <div class="glass-modal">
+      <div class="modal-header">
+        <div>
+          <h2 id="hr-docs-title">HR Policy Documents</h2>
+          <p class="modal-subtitle">Upload, re-index, or remove policies in Azure Blob Storage &amp; AI Search</p>
+        </div>
+        <button id="close-hr-docs-btn" type="button" class="toast-close" aria-label="Close HR Docs panel">×</button>
+      </div>
+
+      <div id="hr-docs-status" class="hr-status hidden" role="status"></div>
+
+      <form id="hr-upload-form" class="hr-upload-form">
+        <div class="hr-form-grid">
+          <label class="hr-field">
+            <span>Policy file (PDF, DOCX, TXT)</span>
+            <input id="hr-file-input" type="file" accept=".pdf,.docx,.txt" />
+          </label>
+          <label class="hr-field">
+            <span>Category</span>
+            <select id="hr-category-select">
+              <option value="leave">Leave &amp; Attendance</option>
+              <option value="remote_work">Remote Work</option>
+              <option value="holidays">Official Holidays</option>
+              <option value="benefits">Benefits &amp; Offboarding</option>
+              <option value="conduct">Conduct</option>
+              <option value="general">General</option>
+            </select>
+          </label>
+          <label class="hr-field">
+            <span>Effective date</span>
+            <input id="hr-effective-date" type="date" />
+          </label>
+        </div>
+        <div class="hr-form-actions">
+          <label class="hr-checkbox">
+            <input id="hr-force-reindex" type="checkbox" />
+            <span>Force re-index unchanged files</span>
+          </label>
+          <div class="hr-btn-group">
+            <button id="hr-sync-btn" type="button" class="btn-glass">Sync Blob</button>
+            <button id="hr-refresh-btn" type="button" class="btn-glass">Refresh</button>
+            <button id="hr-upload-submit" type="submit" class="btn-primary-glass">Upload &amp; Index</button>
+          </div>
+        </div>
+      </form>
+
+      <div class="hr-list-wrap">
+        <div id="hr-docs-list" class="hr-docs-list"></div>
+      </div>
+    </div>
   </div>
 
   <script src="/config.js"></script>

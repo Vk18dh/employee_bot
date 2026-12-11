@@ -9,6 +9,7 @@ import pytest
 from app.api.dependencies import (
     get_chat_service,
     get_document_service,
+    get_employee_user,
     get_health_service,
 )
 from app.config.settings import AppSettings, get_settings
@@ -16,7 +17,7 @@ from app.guardrails.input_guardrails import InputGuardrail
 from app.guardrails.output_guardrails import OutputGuardrail
 from app.ingestion.chunker import TextChunker
 from app.ingestion.extractors import extract_segments
-from app.models.domain import DocumentMetadata, RetrievedChunk, TokenUsage
+from app.models.domain import DocumentMetadata, RetrievedChunk, TokenUsage, UserContext
 from app.rag.pipeline import RAGPipeline
 from app.services.chat_service import ChatService
 from main import create_app
@@ -256,3 +257,25 @@ def test_auth_config_endpoint(test_client: TestClient) -> None:
         }
     finally:
         test_client.app.dependency_overrides.pop(get_settings, None)  # type: ignore[union-attr]
+
+
+@pytest.mark.integration
+def test_auth_me_endpoint_reports_hr_admin_flag(test_client: TestClient) -> None:
+    """Auth me endpoint exposes resolved roles and HR Admin UI capability."""
+    emp_resp = test_client.get("/api/v1/auth/me")
+    assert emp_resp.status_code == 200
+    assert emp_resp.json()["is_hr_admin"] is False
+
+    admin_user = UserContext(user_id="hr-1", roles=["employee", "hr_admin"], is_authenticated=True)
+    test_client.app.dependency_overrides[get_employee_user] = lambda: admin_user  # type: ignore[union-attr]
+    try:
+        admin_resp = test_client.get("/api/v1/auth/me")
+        assert admin_resp.status_code == 200
+        assert admin_resp.json() == {
+            "user_id": "hr-1",
+            "roles": ["employee", "hr_admin"],
+            "is_hr_admin": True,
+            "is_authenticated": True,
+        }
+    finally:
+        test_client.app.dependency_overrides.pop(get_employee_user, None)  # type: ignore[union-attr]
