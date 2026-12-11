@@ -89,6 +89,20 @@ jobs:
           tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_4CF0E1B6A52842AE9B83B0A4DBD0C008 }}
           subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_F3BFF44E3C0D46ACB8E7419F8A495994 }}
 
+      - name: Sync Entra Auth App Settings
+        if: vars.ENTRA_CLIENT_ID != '' && vars.ENTRA_TENANT_ID != ''
+        uses: azure/appservice-settings@v1
+        with:
+          app-name: 'hr-policy-apiback-1'
+          slot-name: 'Production'
+          app-settings-json: |
+            [
+              { "name": "AUTH_ENABLED", "value": "${{ vars.AUTH_ENABLED || 'false' }}", "slotSetting": false },
+              { "name": "ENTRA_TENANT_ID", "value": "${{ vars.ENTRA_TENANT_ID }}", "slotSetting": false },
+              { "name": "ENTRA_CLIENT_ID", "value": "${{ vars.ENTRA_CLIENT_ID }}", "slotSetting": false },
+              { "name": "ENTRA_AUDIENCE", "value": "api://${{ vars.ENTRA_CLIENT_ID }}", "slotSetting": false }
+            ]
+
       - name: Deploy to Azure Web App
         uses: azure/webapps-deploy@v3
         id: deploy-to-webapp
