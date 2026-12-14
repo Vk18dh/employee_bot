@@ -127,6 +127,6 @@ resource backendApp 'Microsoft.Web/sites@2023-12-01' = {
 }
 
 output backendAppId string = backendApp.id
-output backendHostName string = backendApp.properties.defaultHostname
+output backendHostName string = backendApp.properties.defaultHostName
 output backendPrincipalId string = backendApp.identity.principalId
 output staticWebAppHostName string = staticWebApp.properties.defaultHostname

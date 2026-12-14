@@ -13,12 +13,9 @@ param systemTopicName string
 @description('Event Grid subscription name.')
 param eventSubscriptionName string = 'hr-policies-auto-index'
 
-@description('Default hostname of the deployed FastAPI backend Web App.')
-param backendHostName string
-
 @secure()
-@description('Shared webhook token appended to the Event Grid notification URL.')
-param eventGridWebhookToken string
+@description('Full Event Grid HTTPS webhook URL including query token.')
+param webhookEndpointUrl string
 
 resource storageAccount 'Microsoft.Storage/storageAccounts@2023-05-01' existing = {
   name: storageAccountName
@@ -41,7 +38,7 @@ resource autoIndexSubscription 'Microsoft.EventGrid/systemTopics/eventSubscripti
     destination: {
       endpointType: 'WebHook'
       properties: {
-        endpointUrl: 'https://${backendHostName}/api/v1/documents/events/blob-created?token=${eventGridWebhookToken}'
+        endpointUrl: webhookEndpointUrl
       }
     }
     filter: {

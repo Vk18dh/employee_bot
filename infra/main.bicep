@@ -142,8 +142,8 @@ module eventGrid './modules/eventgrid.bicep' = if (enableEventGridSubscription) 
     storageAccountName: aiData.outputs.storageAccountName
     containerName: containerName
     systemTopicName: '${projectPrefix}-storage-events'
-    backendHostName: compute.outputs.backendHostName
-    eventGridWebhookToken: eventGridWebhookToken
+    #disable-next-line use-secure-value-for-secure-inputs
+    webhookEndpointUrl: 'https://${compute.outputs.backendHostName}/api/v1/documents/events/blob-created?token=${eventGridWebhookToken}'
   }
 }
 
