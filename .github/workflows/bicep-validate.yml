@@ -1,0 +1,32 @@
+name: Validate Azure Bicep Infrastructure
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths:
+      - 'infra/**'
+      - '.github/workflows/bicep-validate.yml'
+  pull_request:
+    branches:
+      - 'main'
+    paths:
+      - 'infra/**'
+      - '.github/workflows/bicep-validate.yml'
+  workflow_dispatch:
+
+jobs:
+  bicep_lint_and_build:
+    name: Bicep Build & Lint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile and lint Bicep templates
+        run: |
+          az bicep version
+          az bicep build --file infra/main.bicep --stdout > /dev/null
+          az bicep lint --file infra/main.bicep
