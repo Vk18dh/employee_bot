@@ -15,7 +15,9 @@ param staticWebAppLocation string = 'eastus2'
 param projectPrefix string = 'hrpolicy'
 
 @description('Globally unique Storage Account name (lowercase alphanumeric, 3-24 chars).')
-param storageAccountName string = 'stor${projectPrefix}${uniqueString(resourceGroup().id)}'
+@minLength(3)
+@maxLength(24)
+param storageAccountName string = take('stor${toLower(projectPrefix)}${uniqueString(resourceGroup().id)}', 24)
 
 @description('Private Blob container name for HR policy documents.')
 param containerName string = 'hr-policies'
@@ -38,6 +40,13 @@ param chatDeploymentName string = 'gpt-4o-mini'
 
 @description('Azure OpenAI embedding deployment name.')
 param embeddingDeploymentName string = 'text-embedding-3-small'
+
+@allowed([
+  'Standard'
+  'GlobalStandard'
+])
+@description('Azure OpenAI deployment SKU (GlobalStandard or Standard depending on region).')
+param openAiDeploymentSku string = 'Standard'
 
 @description('Linux App Service Plan name.')
 param appServicePlanName string = '${projectPrefix}-asp'
@@ -95,6 +104,7 @@ module aiData './modules/ai-data.bicep' = {
     openAiAccountName: openAiAccountName
     chatDeploymentName: chatDeploymentName
     embeddingDeploymentName: embeddingDeploymentName
+    openAiDeploymentSku: openAiDeploymentSku
   }
 }
 

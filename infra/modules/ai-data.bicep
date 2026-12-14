@@ -41,6 +41,13 @@ param embeddingModelName string = 'text-embedding-3-small'
 @description('Embedding model version.')
 param embeddingModelVersion string = '1'
 
+@allowed([
+  'Standard'
+  'GlobalStandard'
+])
+@description('Azure OpenAI deployment SKU (Standard or GlobalStandard).')
+param openAiDeploymentSku string = 'Standard'
+
 resource storageAccount 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   name: storageAccountName
   location: location
@@ -105,7 +112,7 @@ resource chatDeployment 'Microsoft.CognitiveServices/accounts/deployments@2024-1
   parent: openAiAccount
   name: chatDeploymentName
   sku: {
-    name: 'GlobalStandard'
+    name: openAiDeploymentSku
     capacity: 10
   }
   properties: {
@@ -124,7 +131,7 @@ resource embeddingDeployment 'Microsoft.CognitiveServices/accounts/deployments@2
     chatDeployment
   ]
   sku: {
-    name: 'GlobalStandard'
+    name: openAiDeploymentSku
     capacity: 10
   }
   properties: {
