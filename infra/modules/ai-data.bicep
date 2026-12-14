@@ -24,13 +24,13 @@ param searchSku string = 'free'
 param openAiAccountName string
 
 @description('Chat model deployment name.')
-param chatDeploymentName string = 'gpt-4o-mini'
+param chatDeploymentName string = 'gpt-4.1-mini'
 
 @description('Chat model name in Azure OpenAI.')
-param chatModelName string = 'gpt-4o-mini'
+param chatModelName string = 'gpt-4.1-mini'
 
 @description('Chat model version.')
-param chatModelVersion string = '2024-07-18'
+param chatModelVersion string = '2025-04-14'
 
 @description('Embedding model deployment name.')
 param embeddingDeploymentName string = 'text-embedding-3-small'
@@ -44,9 +44,10 @@ param embeddingModelVersion string = '1'
 @allowed([
   'Standard'
   'GlobalStandard'
+  'DataZoneStandard'
 ])
-@description('Azure OpenAI deployment SKU (Standard or GlobalStandard).')
-param openAiDeploymentSku string = 'Standard'
+@description('Azure OpenAI deployment SKU.')
+param openAiDeploymentSku string = 'GlobalStandard'
 
 resource storageAccount 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   name: storageAccountName

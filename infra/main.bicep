@@ -36,7 +36,13 @@ param searchSku string = 'free'
 param openAiAccountName string = '${projectPrefix}-openai-${uniqueString(resourceGroup().id)}'
 
 @description('Azure OpenAI chat deployment name.')
-param chatDeploymentName string = 'gpt-4o-mini'
+param chatDeploymentName string = 'gpt-4.1-mini'
+
+@description('Azure OpenAI chat model name.')
+param chatModelName string = 'gpt-4.1-mini'
+
+@description('Azure OpenAI chat model version.')
+param chatModelVersion string = '2025-04-14'
 
 @description('Azure OpenAI embedding deployment name.')
 param embeddingDeploymentName string = 'text-embedding-3-small'
@@ -44,9 +50,10 @@ param embeddingDeploymentName string = 'text-embedding-3-small'
 @allowed([
   'Standard'
   'GlobalStandard'
+  'DataZoneStandard'
 ])
-@description('Azure OpenAI deployment SKU (GlobalStandard or Standard depending on region).')
-param openAiDeploymentSku string = 'Standard'
+@description('Azure OpenAI deployment SKU.')
+param openAiDeploymentSku string = 'GlobalStandard'
 
 @description('Linux App Service Plan name.')
 param appServicePlanName string = '${projectPrefix}-asp'
@@ -103,6 +110,8 @@ module aiData './modules/ai-data.bicep' = {
     searchSku: searchSku
     openAiAccountName: openAiAccountName
     chatDeploymentName: chatDeploymentName
+    chatModelName: chatModelName
+    chatModelVersion: chatModelVersion
     embeddingDeploymentName: embeddingDeploymentName
     openAiDeploymentSku: openAiDeploymentSku
   }
