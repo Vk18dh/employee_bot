@@ -145,8 +145,30 @@ def validate_event_grid_token(
     settings: AppSettings,
 ) -> None:
     """Authorize Azure Event Grid webhook requests via shared secret token."""
-    expected = settings.EVENT_GRID_WEBHOOK_TOKEN.strip()
+    expected = settings.EVENT_GRID_WEBHOOK_TOKEN.strip().strip("\"'")
     if not expected:
         raise AuthorizationError("Event Grid webhook token is not configured on the server.")
     if not provided_token or not hmac.compare_digest(provided_token.strip(), expected):
         raise AuthorizationError("Invalid or missing Event Grid webhook token.")
+
+
+def is_storage_validation_handshake(
+    events: list[dict[str, Any]],
+    settings: AppSettings,
+) -> bool:
+    """Return True when payload is solely a Storage Event Grid SubscriptionValidationEvent."""
+    if not events or not settings.EVENT_GRID_WEBHOOK_TOKEN.strip():
+        return False
+    acct = settings.AZURE_STORAGE_ACCOUNT_NAME.strip().lower()
+    for event in events:
+        if event.get("eventType") != "Microsoft.EventGrid.SubscriptionValidationEvent":
+            return False
+        data = event.get("data")
+        if not isinstance(data, dict) or not str(data.get("validationCode") or "").strip():
+            return False
+        topic = str(event.get("topic") or "").lower()
+        if "/providers/microsoft.storage/storageaccounts/" not in topic:
+            return False
+        if acct and not topic.endswith(f"/storageaccounts/{acct}"):
+            return False
+    return True

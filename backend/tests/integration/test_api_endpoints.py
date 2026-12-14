@@ -284,19 +284,48 @@ def test_auth_me_endpoint_reports_hr_admin_flag(test_client: TestClient) -> None
 
 @pytest.mark.integration
 def test_event_grid_webhook_validation_and_token_security(test_client: TestClient) -> None:
-    """Event Grid webhook rejects bad tokens, validates handshakes, and routes events."""
+    """Event Grid webhook rejects unauthenticated deliveries and validates handshakes."""
     eg_settings = AppSettings(
         _env_file=None,
         APP_ENV="test",
+        AZURE_STORAGE_ACCOUNT_NAME="storhrpolicy",
         EVENT_GRID_WEBHOOK_TOKEN="eg-secret-xyz",
     )
     test_client.app.dependency_overrides[get_settings] = lambda: eg_settings  # type: ignore[union-attr]
     try:
         denied = test_client.post(
             "/api/v1/documents/events/blob-created",
-            json=[{"eventType": "Microsoft.EventGrid.SubscriptionValidationEvent"}],
+            json=[
+                {
+                    "eventType": "Microsoft.Storage.BlobCreated",
+                    "subject": "/blobServices/default/containers/hr-policies/blobs/doc.pdf",
+                }
+            ],
         )
         assert denied.status_code == 403
+
+        handshake_no_header = test_client.post(
+            "/api/v1/documents/events/blob-created",
+            json=[
+                {
+                    "eventType": "Microsoft.EventGrid.SubscriptionValidationEvent",
+                    "topic": (
+                        "/subscriptions/s1/resourceGroups/rg/providers/"
+                        "Microsoft.Storage/storageAccounts/storhrpolicy"
+                    ),
+                    "data": {"validationCode": "code-999"},
+                }
+            ],
+        )
+        assert handshake_no_header.status_code == 200
+        assert handshake_no_header.json() == {"validationResponse": "code-999"}
+
+        options_resp = test_client.options(
+            "/api/v1/documents/events/blob-created",
+            headers={"WebHook-Request-Origin": "eventgrid.azure.net"},
+        )
+        assert options_resp.status_code == 200
+        assert options_resp.headers["WebHook-Allowed-Origin"] == "eventgrid.azure.net"
 
         valid = test_client.post(
             "/api/v1/documents/events/blob-created?token=eg-secret-xyz",

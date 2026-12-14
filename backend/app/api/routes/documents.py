@@ -3,13 +3,25 @@
 from typing import Annotated, Any
 
 import anyio
-from fastapi import APIRouter, Body, Depends, File, Form, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Body,
+    Depends,
+    File,
+    Form,
+    Header,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 
 from app.api.dependencies import (
     get_document_service,
     get_hr_admin_user,
-    verify_event_grid_webhook,
 )
+from app.config.settings import AppSettings, get_settings
+from app.core.security import is_storage_validation_handshake, validate_event_grid_token
 from app.models.domain import UserContext
 from app.schemas.api_schemas import (
     DeleteDocumentResponse,
@@ -86,12 +98,29 @@ async def delete_document(
     return await anyio.to_thread.run_sync(doc_service.delete_document, document_id)
 
 
+@router.options("/events/blob-created", status_code=status.HTTP_200_OK)
+async def validate_cloudevents_webhook(
+    webhook_request_origin: Annotated[str | None, Header(alias="WebHook-Request-Origin")] = None,
+) -> Response:
+    """Respond to CloudEvents v1.0 abuse-protection OPTIONS handshake."""
+    headers = {"WebHook-Allowed-Rate": "*"}
+    if webhook_request_origin:
+        headers["WebHook-Allowed-Origin"] = webhook_request_origin
+    return Response(status_code=status.HTTP_200_OK, headers=headers)
+
+
 @router.post("/events/blob-created", status_code=status.HTTP_200_OK)
 async def handle_blob_event_grid_webhook(
-    _verified: Annotated[None, Depends(verify_event_grid_webhook)],
+    settings: Annotated[AppSettings, Depends(get_settings)],
     doc_service: Annotated[DocumentService, Depends(get_document_service)],
     payload: Annotated[list[dict[str, Any]] | dict[str, Any], Body(...)],
+    token: Annotated[str | None, Query()] = None,
+    x_eventgrid_token: Annotated[str | None, Header(alias="X-EventGrid-Token")] = None,
 ) -> dict[str, str | int]:
     """Receive Azure Event Grid Storage notifications to auto-index or delete policy blobs."""
     events = payload if isinstance(payload, list) else [payload]
+    provided_token = token or x_eventgrid_token
+    if not provided_token and is_storage_validation_handshake(events, settings):
+        return await anyio.to_thread.run_sync(doc_service.handle_event_grid_events, events)
+    validate_event_grid_token(provided_token, settings)
     return await anyio.to_thread.run_sync(doc_service.handle_event_grid_events, events)
