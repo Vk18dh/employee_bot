@@ -156,10 +156,9 @@ def is_storage_validation_handshake(
     events: list[dict[str, Any]],
     settings: AppSettings,
 ) -> bool:
-    """Return True when payload is solely a Storage Event Grid SubscriptionValidationEvent."""
+    """Return True when payload is solely an Event Grid SubscriptionValidationEvent."""
     if not events or not settings.EVENT_GRID_WEBHOOK_TOKEN.strip():
         return False
-    acct = settings.AZURE_STORAGE_ACCOUNT_NAME.strip().lower()
     for event in events:
         if event.get("eventType") != "Microsoft.EventGrid.SubscriptionValidationEvent":
             return False
@@ -167,8 +166,12 @@ def is_storage_validation_handshake(
         if not isinstance(data, dict) or not str(data.get("validationCode") or "").strip():
             return False
         topic = str(event.get("topic") or "").lower()
-        if "/providers/microsoft.storage/storageaccounts/" not in topic:
-            return False
-        if acct and not topic.endswith(f"/storageaccounts/{acct}"):
+        val_url = str(data.get("validationUrl") or "").lower()
+        is_azure_eg = (
+            "/providers/microsoft.storage/storageaccounts/" in topic
+            or "/providers/microsoft.eventgrid/systemtopics/" in topic
+            or ".eventgrid.azure.net/" in val_url
+        )
+        if not is_azure_eg:
             return False
     return True

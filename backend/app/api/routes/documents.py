@@ -21,6 +21,7 @@ from app.api.dependencies import (
     get_hr_admin_user,
 )
 from app.config.settings import AppSettings, get_settings
+from app.core.logging import get_logger
 from app.core.security import is_storage_validation_handshake, validate_event_grid_token
 from app.models.domain import UserContext
 from app.schemas.api_schemas import (
@@ -32,6 +33,7 @@ from app.schemas.api_schemas import (
 )
 from app.services.document_service import DocumentService
 
+logger = get_logger(__name__)
 router = APIRouter(prefix="/documents", tags=["Documents (HR Admin)"])
 
 
@@ -120,7 +122,14 @@ async def handle_blob_event_grid_webhook(
     """Receive Azure Event Grid Storage notifications to auto-index or delete policy blobs."""
     events = payload if isinstance(payload, list) else [payload]
     provided_token = token or x_eventgrid_token
-    if not provided_token and is_storage_validation_handshake(events, settings):
+    event_types = [str(item.get("eventType") or item.get("type") or "") for item in events]
+    logger.info(
+        "Event Grid webhook received events=%d types=%s has_token=%s",
+        len(events),
+        ",".join(event_types),
+        bool(provided_token),
+    )
+    if is_storage_validation_handshake(events, settings):
         return await anyio.to_thread.run_sync(doc_service.handle_event_grid_events, events)
     validate_event_grid_token(provided_token, settings)
     return await anyio.to_thread.run_sync(doc_service.handle_event_grid_events, events)

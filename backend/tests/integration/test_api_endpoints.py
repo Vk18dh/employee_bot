@@ -327,11 +327,31 @@ def test_event_grid_webhook_validation_and_token_security(test_client: TestClien
         assert options_resp.status_code == 200
         assert options_resp.headers["WebHook-Allowed-Origin"] == "eventgrid.azure.net"
 
+        handshake_system_topic = test_client.post(
+            "/api/v1/documents/events/blob-created",
+            json=[
+                {
+                    "eventType": "Microsoft.EventGrid.SubscriptionValidationEvent",
+                    "topic": (
+                        "/subscriptions/s1/resourceGroups/rg/providers/"
+                        "Microsoft.EventGrid/systemTopics/hr-topic"
+                    ),
+                    "data": {"validationCode": "code-999"},
+                }
+            ],
+        )
+        assert handshake_system_topic.status_code == 200
+        assert handshake_system_topic.json() == {"validationResponse": "code-999"}
+
         valid = test_client.post(
             "/api/v1/documents/events/blob-created?token=eg-secret-xyz",
             json=[
                 {
                     "eventType": "Microsoft.EventGrid.SubscriptionValidationEvent",
+                    "topic": (
+                        "/subscriptions/s1/resourceGroups/rg/providers/"
+                        "Microsoft.Storage/storageAccounts/storhrpolicy"
+                    ),
                     "data": {"validationCode": "code-999"},
                 }
             ],
