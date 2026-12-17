@@ -1,0 +1,170 @@
+# ==============================================================================
+# Azure DevOps Multi-Stage CI/CD Pipeline (AZ-400 Enterprise Reference)
+# Stages: QualityGate (Pytest + Pylint + Bicep) -> BuildPackage -> DeployProduction
+# Triggers are set to manual by default so it does not collide with GitHub Actions.
+# ==============================================================================
+
+trigger: none
+pr: none
+
+parameters:
+  - name: deployToAzure
+    displayName: 'Deploy package to Azure App Service'
+    type: boolean
+    default: true
+  - name: azureServiceConnection
+    displayName: 'Azure Resource Manager OIDC Service Connection Name'
+    type: string
+    default: 'azure-rg-kodify-rag-oidc'
+  - name: webAppName
+    displayName: 'Target Azure Web App Name'
+    type: string
+    default: 'hr-policy-apiback-1'
+  - name: environmentName
+    displayName: 'Azure DevOps Environment (for Manual Approval Gate)'
+    type: string
+    default: 'production'
+
+variables:
+  pythonVersion: '3.11'
+  vmImageName: 'ubuntu-latest'
+
+stages:
+  # ----------------------------------------------------------------------------
+  # Stage 1: Automated Quality & Infrastructure Gates
+  # ----------------------------------------------------------------------------
+  - stage: QualityGate
+    displayName: 'Stage 1: Quality & IaC Gates'
+    jobs:
+      - job: PythonTestAndLint
+        displayName: 'Pytest (>= 80% cov) & Pylint (>= 9.0)'
+        pool:
+          vmImage: $(vmImageName)
+        steps:
+          - checkout: self
+            fetchDepth: 1
+
+          - task: UsePythonVersion@0
+            displayName: 'Use Python $(pythonVersion)'
+            inputs:
+              versionSpec: '$(pythonVersion)'
+              addToPath: true
+
+          - script: |
+              python -m pip install --upgrade pip
+              pip install -r requirements-dev.txt
+            displayName: 'Install development & test dependencies'
+
+          - script: |
+              pytest --cov=backend/app \
+                --cov-report=xml:$(Build.ArtifactStagingDirectory)/coverage.xml \
+                --cov-report=term-missing \
+                --junitxml=$(Build.ArtifactStagingDirectory)/junit-results.xml
+            displayName: 'Run Pytest unit & integration tests'
+
+          - task: PublishTestResults@2
+            displayName: 'Publish JUnit Test Results'
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: 'JUnit'
+              testResultsFiles: '$(Build.ArtifactStagingDirectory)/junit-results.xml'
+              testRunTitle: 'FastAPI RAG Test Suite'
+
+          - task: PublishCodeCoverageResults@2
+            displayName: 'Publish Code Coverage Report'
+            condition: succeededOrFailed()
+            inputs:
+              summaryFileLocation: '$(Build.ArtifactStagingDirectory)/coverage.xml'
+
+          - script: |
+              pylint backend/app backend/main.py scripts --fail-under=9.0
+            displayName: 'Run Pylint static analysis (>= 9.0/10)'
+
+      - job: BicepValidation
+        displayName: 'Bicep Build & Lint'
+        pool:
+          vmImage: $(vmImageName)
+        steps:
+          - checkout: self
+            fetchDepth: 1
+
+          - script: |
+              az bicep version
+              az bicep build --file infra/main.bicep --stdout > /dev/null
+              az bicep lint --file infra/main.bicep
+            displayName: 'Compile and lint infra/main.bicep'
+
+  # ----------------------------------------------------------------------------
+  # Stage 2: Build Oryx Deployment Package
+  # ----------------------------------------------------------------------------
+  - stage: BuildPackage
+    displayName: 'Stage 2: Build Deployment Artifact'
+    dependsOn: QualityGate
+    condition: succeeded()
+    jobs:
+      - job: PackageApp
+        displayName: 'Bundle Runtime Dependencies & App'
+        pool:
+          vmImage: $(vmImageName)
+        steps:
+          - checkout: self
+            fetchDepth: 1
+
+          - task: UsePythonVersion@0
+            displayName: 'Use Python $(pythonVersion)'
+            inputs:
+              versionSpec: '$(pythonVersion)'
+              addToPath: true
+
+          - script: |
+              python -m pip install --upgrade pip
+              pip install --target="./__oryx_packages__" -r requirements.txt
+              mkdir -p "$(Build.ArtifactStagingDirectory)/staging"
+              cp -r backend frontend requirements.txt __oryx_packages__ "$(Build.ArtifactStagingDirectory)/staging/"
+            displayName: 'Install dependencies into __oryx_packages__ and stage files'
+
+          - task: ArchiveFiles@2
+            displayName: 'Create deployment zip archive'
+            inputs:
+              rootFolderOrFile: '$(Build.ArtifactStagingDirectory)/staging'
+              includeRootFolder: false
+              archiveType: 'zip'
+              archiveFile: '$(Build.ArtifactStagingDirectory)/drop/app-$(Build.BuildId).zip'
+              replaceExistingArchive: true
+
+          - task: PublishPipelineArtifact@1
+            displayName: 'Publish deployment artifact'
+            inputs:
+              targetPath: '$(Build.ArtifactStagingDirectory)/drop'
+              artifact: 'drop'
+
+  # ----------------------------------------------------------------------------
+  # Stage 3: Production Deployment with Environment Approval Gate
+  # ----------------------------------------------------------------------------
+  - stage: DeployProduction
+    displayName: 'Stage 3: Deploy to Azure App Service'
+    dependsOn: BuildPackage
+    condition: and(succeeded(), eq('${{ parameters.deployToAzure }}', 'true'))
+    jobs:
+      - deployment: DeployWebApp
+        displayName: 'Deploy to ${{ parameters.webAppName }}'
+        environment: '${{ parameters.environmentName }}'
+        pool:
+          vmImage: $(vmImageName)
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: 'drop'
+                  displayName: 'Download deployment zip artifact'
+
+                - task: AzureWebApp@1
+                  displayName: 'Deploy FastAPI app via OIDC Service Connection'
+                  inputs:
+                    azureSubscription: '${{ parameters.azureServiceConnection }}'
+                    appType: 'webAppLinux'
+                    appName: '${{ parameters.webAppName }}'
+                    package: '$(Pipeline.Workspace)/drop/app-$(Build.BuildId).zip'
+                    runtimeStack: 'PYTHON|3.11'
+                    startUpCommand: 'python -m uvicorn main:app --app-dir backend --host 0.0.0.0 --port 8000'
