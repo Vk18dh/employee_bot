@@ -8,6 +8,10 @@ trigger: none
 pr: none
 
 parameters:
+  - name: useSelfHostedAgent
+    displayName: 'Use self-hosted Default agent pool (use when Microsoft-hosted parallelism is 0)'
+    type: boolean
+    default: false
   - name: deployToAzure
     displayName: 'Deploy package to Azure App Service'
     type: boolean
@@ -27,7 +31,6 @@ parameters:
 
 variables:
   pythonVersion: '3.11'
-  vmImageName: 'ubuntu-latest'
 
 stages:
   # ----------------------------------------------------------------------------
@@ -39,27 +42,27 @@ stages:
       - job: PythonTestAndLint
         displayName: 'Pytest (>= 80% cov) & Pylint (>= 9.0)'
         pool:
-          vmImage: $(vmImageName)
+          ${{ if eq(parameters.useSelfHostedAgent, true) }}:
+            name: 'Default'
+          ${{ else }}:
+            vmImage: 'ubuntu-latest'
         steps:
           - checkout: self
             fetchDepth: 1
 
           - task: UsePythonVersion@0
             displayName: 'Use Python $(pythonVersion)'
+            condition: ne('${{ parameters.useSelfHostedAgent }}', 'true')
             inputs:
               versionSpec: '$(pythonVersion)'
               addToPath: true
 
           - script: |
               python -m pip install --upgrade pip
-              pip install -r requirements-dev.txt
+              python -m pip install -r requirements-dev.txt
             displayName: 'Install development & test dependencies'
 
-          - script: |
-              pytest --cov=backend/app \
-                --cov-report=xml:$(Build.ArtifactStagingDirectory)/coverage.xml \
-                --cov-report=term-missing \
-                --junitxml=$(Build.ArtifactStagingDirectory)/junit-results.xml
+          - script: python -m pytest --cov=backend/app --cov-report=xml:"$(Build.ArtifactStagingDirectory)/coverage.xml" --cov-report=term-missing --junitxml="$(Build.ArtifactStagingDirectory)/junit-results.xml"
             displayName: 'Run Pytest unit & integration tests'
 
           - task: PublishTestResults@2
@@ -76,22 +79,21 @@ stages:
             inputs:
               summaryFileLocation: '$(Build.ArtifactStagingDirectory)/coverage.xml'
 
-          - script: |
-              pylint backend/app backend/main.py scripts --fail-under=9.0
+          - script: python -m pylint backend/app backend/main.py scripts --fail-under=9.0
             displayName: 'Run Pylint static analysis (>= 9.0/10)'
 
       - job: BicepValidation
         displayName: 'Bicep Build & Lint'
         pool:
-          vmImage: $(vmImageName)
+          ${{ if eq(parameters.useSelfHostedAgent, true) }}:
+            name: 'Default'
+          ${{ else }}:
+            vmImage: 'ubuntu-latest'
         steps:
           - checkout: self
             fetchDepth: 1
 
-          - script: |
-              az bicep version
-              az bicep build --file infra/main.bicep --stdout > /dev/null
-              az bicep lint --file infra/main.bicep
+          - script: python -c "import shutil, subprocess, sys; az = shutil.which('az'); (print('##vso[task.logissue type=warning]Azure CLI not installed on self-hosted agent; Bicep validated via GitHub Actions.'), sys.exit(0)) if not az else None; subprocess.run([az, 'bicep', 'version'], check=True); subprocess.run([az, 'bicep', 'build', '--file', 'infra/main.bicep', '--stdout'], stdout=subprocess.DEVNULL, check=True); subprocess.run([az, 'bicep', 'lint', '--file', 'infra/main.bicep'], check=True)"
             displayName: 'Compile and lint infra/main.bicep'
 
   # ----------------------------------------------------------------------------
@@ -105,13 +107,17 @@ stages:
       - job: PackageApp
         displayName: 'Bundle Runtime Dependencies & App'
         pool:
-          vmImage: $(vmImageName)
+          ${{ if eq(parameters.useSelfHostedAgent, true) }}:
+            name: 'Default'
+          ${{ else }}:
+            vmImage: 'ubuntu-latest'
         steps:
           - checkout: self
             fetchDepth: 1
 
           - task: UsePythonVersion@0
             displayName: 'Use Python $(pythonVersion)'
+            condition: ne('${{ parameters.useSelfHostedAgent }}', 'true')
             inputs:
               versionSpec: '$(pythonVersion)'
               addToPath: true
@@ -119,8 +125,7 @@ stages:
           - script: |
               python -m pip install --upgrade pip
               pip install --target="./__oryx_packages__" -r requirements.txt
-              mkdir -p "$(Build.ArtifactStagingDirectory)/staging"
-              cp -r backend frontend requirements.txt __oryx_packages__ "$(Build.ArtifactStagingDirectory)/staging/"
+              python -c "import os, shutil; dst=os.path.join(os.environ['BUILD_ARTIFACTSTAGINGDIRECTORY'], 'staging'); os.makedirs(dst, exist_ok=True); [shutil.copytree(d, os.path.join(dst, d), dirs_exist_ok=True) for d in ('backend', 'frontend', '__oryx_packages__')]; shutil.copy2('requirements.txt', os.path.join(dst, 'requirements.txt'))"
             displayName: 'Install dependencies into __oryx_packages__ and stage files'
 
           - task: ArchiveFiles@2
@@ -150,7 +155,10 @@ stages:
         displayName: 'Deploy to ${{ parameters.webAppName }}'
         environment: '${{ parameters.environmentName }}'
         pool:
-          vmImage: $(vmImageName)
+          ${{ if eq(parameters.useSelfHostedAgent, true) }}:
+            name: 'Default'
+          ${{ else }}:
+            vmImage: 'ubuntu-latest'
         strategy:
           runOnce:
             deploy:
