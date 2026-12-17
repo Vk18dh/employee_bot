@@ -11,7 +11,7 @@ parameters:
   - name: deployToAzure
     displayName: 'Deploy package to Azure App Service'
     type: boolean
-    default: true
+    default: false
   - name: azureServiceConnection
     displayName: 'Azure Resource Manager OIDC Service Connection Name'
     type: string
