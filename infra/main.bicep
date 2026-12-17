@@ -6,6 +6,9 @@ param location string = resourceGroup().location
 @description('Azure region for Azure OpenAI / Microsoft Foundry.')
 param openAiLocation string = location
 
+@description('Azure region for Linux App Service Plan and Backend Web App.')
+param computeLocation string = location
+
 @description('Azure region for Azure Static Web Apps (e.g., eastus2, westus2, westeurope, eastasia).')
 param staticWebAppLocation string = 'eastus2'
 
@@ -120,7 +123,7 @@ module aiData './modules/ai-data.bicep' = {
 module compute './modules/compute.bicep' = {
   name: 'compute-deployment'
   params: {
-    location: location
+    location: computeLocation
     staticWebAppLocation: staticWebAppLocation
     appServicePlanName: appServicePlanName
     appServiceSku: appServiceSku

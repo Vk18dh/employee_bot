@@ -20,7 +20,13 @@ az bicep build --file infra/main.bicep
 az deployment group what-if \
   --resource-group rg-kodify-rag \
   --template-file infra/main.bicep \
-  --parameters eventGridWebhookToken="preview-only-token"
+  --parameters \
+    location="polandcentral" \
+    openAiLocation="polandcentral" \
+    computeLocation="indiasouthcentral" \
+    staticWebAppLocation="eastasia" \
+    searchSku="basic" \
+    eventGridWebhookToken="preview-only-token"
 ```
 
 > **Note:** Keep `enableEventGridSubscription=false` during initial infrastructure creation until the Python backend code is deployed, then re-run with `enableEventGridSubscription=true` once `/api/v1/documents/events/blob-created` is live so the Event Grid validation handshake succeeds.
