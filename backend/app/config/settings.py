@@ -103,6 +103,23 @@ class AppSettings(BaseSettings):
             and self.AZURE_OPENAI_EMBEDDING_DEPLOYMENT
         )
 
+    def has_unresolved_keyvault_refs(self) -> bool:
+        """Return True if any Azure Key Vault reference failed to resolve at runtime."""
+        secret_fields = (
+            self.AZURE_STORAGE_CONNECTION_STRING,
+            self.AZURE_SEARCH_API_KEY,
+            self.AZURE_OPENAI_API_KEY,
+            self.HR_ADMIN_API_KEY,
+            self.EVENT_GRID_WEBHOOK_TOKEN,
+            self.APPLICATIONINSIGHTS_CONNECTION_STRING,
+        )
+        return any(is_unresolved_keyvault_ref(value) for value in secret_fields)
+
+
+def is_unresolved_keyvault_ref(value: str) -> bool:
+    """Return True if an environment value still contains a raw @Microsoft.KeyVault(...) tag."""
+    return value.strip().startswith("@Microsoft.KeyVault(")
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> AppSettings:

@@ -45,6 +45,8 @@ class HealthService:
         dependencies["azure_openai"] = (
             "ok" if self._llm_client.check_configured() else "not_configured"
         )
+        if self._settings.has_unresolved_keyvault_refs():
+            dependencies["key_vault_refs"] = "unresolved"
 
         is_ready = all(val == "ok" for val in dependencies.values())
         return ReadinessResponse(

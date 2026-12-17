@@ -74,6 +74,11 @@ param backendAppName string = '${projectPrefix}-api-${uniqueString(resourceGroup
 @description('Static Web App name.')
 param staticWebAppName string = '${projectPrefix}-frontend-${uniqueString(resourceGroup().id)}'
 
+@description('Globally unique Azure Key Vault name (3-24 chars, alphanumeric and hyphens).')
+@minLength(3)
+@maxLength(24)
+param keyVaultName string = take('kv-${toLower(projectPrefix)}-${uniqueString(resourceGroup().id)}', 24)
+
 @description('Enable Microsoft Entra ID JWT validation.')
 param authEnabled bool = true
 
@@ -120,6 +125,15 @@ module aiData './modules/ai-data.bicep' = {
   }
 }
 
+module keyVault './modules/keyvault.bicep' = {
+  name: 'keyvault-deployment'
+  params: {
+    location: location
+    keyVaultName: keyVaultName
+    eventGridWebhookToken: eventGridWebhookToken
+  }
+}
+
 module compute './modules/compute.bicep' = {
   name: 'compute-deployment'
   params: {
@@ -140,7 +154,7 @@ module compute './modules/compute.bicep' = {
     entraTenantId: entraTenantId
     entraClientId: entraClientId
     entraAudience: entraAudience
-    eventGridWebhookToken: eventGridWebhookToken
+    eventGridSecretUri: keyVault.outputs.eventGridSecretUri
   }
 }
 
@@ -151,6 +165,7 @@ module rbac './modules/rbac.bicep' = {
     storageAccountName: aiData.outputs.storageAccountName
     searchServiceName: aiData.outputs.searchServiceName
     openAiAccountName: aiData.outputs.openAiAccountName
+    keyVaultName: keyVault.outputs.keyVaultName
   }
 }
 
@@ -174,3 +189,4 @@ output frontendUrl string = 'https://${compute.outputs.staticWebAppHostName}'
 output storageAccountName string = aiData.outputs.storageAccountName
 output searchEndpoint string = aiData.outputs.searchEndpoint
 output openAiEndpoint string = aiData.outputs.openAiEndpoint
+output keyVaultName string = keyVault.outputs.keyVaultName

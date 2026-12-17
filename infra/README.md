@@ -5,8 +5,9 @@ This directory codifies the entire **Employee Policy AI Assistant** Azure archit
 - `main.bicep` — Top-level orchestrator scoped to a Resource Group (`rg-kodify-rag` or a fresh environment).
 - `modules/observability.bicep` — Log Analytics Workspace + Workspace-based Application Insights.
 - `modules/ai-data.bicep` — Private Azure Blob Storage (`hr-policies`), Azure AI Search (hybrid + RBAC `aadOrApiKey`), and Azure OpenAI chat + embedding deployments.
-- `modules/compute.bicep` — Linux App Service Plan + FastAPI Web App (System-Assigned Managed Identity, zero static Azure keys) + Azure Static Web App.
-- `modules/rbac.bicep` — Least-privilege Entra ID RBAC (`Storage Blob Data Contributor`, `Search Index Data Reader`, `Search Index Data Contributor`, `Search Service Contributor`, `Cognitive Services OpenAI User`).
+- `modules/compute.bicep` — Linux App Service Plan + FastAPI Web App (System-Assigned Managed Identity + Key Vault references) + Azure Static Web App.
+- `modules/keyvault.bicep` — Azure Key Vault (RBAC-enabled, soft-delete) storing secrets safely as Secret URIs.
+- `modules/rbac.bicep` — Least-privilege Entra ID RBAC (`Storage Blob Data Contributor`, `Search Index Data Reader`, `Search Index Data Contributor`, `Search Service Contributor`, `Cognitive Services OpenAI User`, `Key Vault Secrets User`).
 - `modules/eventgrid.bicep` — Optional Event Grid System Topic + BlobCreated/BlobDeleted Webhook Subscription.
 
 ## Validate & Preview Safely (Azure Portal Cloud Shell)

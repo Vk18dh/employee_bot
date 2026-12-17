@@ -7,7 +7,7 @@ from typing import Any, Protocol
 import jwt
 from jwt import PyJWKClient, PyJWTError
 
-from app.config.settings import AppSettings
+from app.config.settings import AppSettings, is_unresolved_keyvault_ref
 from app.core.exceptions import AuthenticationError, AuthorizationError
 from app.models.domain import UserContext
 
@@ -55,6 +55,10 @@ class MvpAuthProvider:
             return user
 
         expected_key = self._settings.HR_ADMIN_API_KEY
+        if is_unresolved_keyvault_ref(expected_key):
+            raise AuthorizationError(
+                "HR Admin Key Vault secret reference has not resolved; check Key Vault RBAC."
+            )
         if not expected_key:
             raise AuthorizationError(
                 "HR Admin API key is not configured on the server."
@@ -146,6 +150,10 @@ def validate_event_grid_token(
 ) -> None:
     """Authorize Azure Event Grid webhook requests via shared secret token."""
     expected = settings.EVENT_GRID_WEBHOOK_TOKEN.strip().strip("\"'")
+    if is_unresolved_keyvault_ref(expected):
+        raise AuthorizationError(
+            "Event Grid Key Vault secret reference has not resolved; check Key Vault RBAC."
+        )
     if not expected:
         raise AuthorizationError("Event Grid webhook token is not configured on the server.")
     if not provided_token or not hmac.compare_digest(provided_token.strip(), expected):
@@ -157,7 +165,8 @@ def is_storage_validation_handshake(
     settings: AppSettings,
 ) -> bool:
     """Return True when payload is solely an Event Grid SubscriptionValidationEvent."""
-    if not events or not settings.EVENT_GRID_WEBHOOK_TOKEN.strip():
+    token_val = settings.EVENT_GRID_WEBHOOK_TOKEN.strip()
+    if not events or not token_val or is_unresolved_keyvault_ref(token_val):
         return False
     for event in events:
         if event.get("eventType") != "Microsoft.EventGrid.SubscriptionValidationEvent":

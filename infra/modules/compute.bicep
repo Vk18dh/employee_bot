@@ -56,9 +56,8 @@ param entraClientId string = ''
 @description('Microsoft Entra ID API audience URI.')
 param entraAudience string = ''
 
-@secure()
-@description('Shared secret token protecting Azure Event Grid webhook deliveries.')
-param eventGridWebhookToken string
+@description('Key Vault Secret URI for the Event Grid webhook token.')
+param eventGridSecretUri string
 
 resource appInsights 'Microsoft.Insights/components@2020-02-02' existing = {
   name: appInsightsName
@@ -120,7 +119,7 @@ resource backendApp 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'ENTRA_AUDIENCE', value: entraAudience }
         { name: 'ALLOWED_ORIGINS', value: 'https://${staticWebApp.properties.defaultHostname}' }
         { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }
-        { name: 'EVENT_GRID_WEBHOOK_TOKEN', value: eventGridWebhookToken }
+        { name: 'EVENT_GRID_WEBHOOK_TOKEN', value: '@Microsoft.KeyVault(SecretUri=${eventGridSecretUri})' }
       ]
     }
   }

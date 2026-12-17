@@ -10,7 +10,12 @@ import pytest
 
 from app.config.settings import AppSettings
 from app.core.exceptions import AuthenticationError, AuthorizationError
-from app.core.security import ROLE_EMPLOYEE, ROLE_HR_ADMIN, MvpAuthProvider
+from app.core.security import (
+    ROLE_EMPLOYEE,
+    ROLE_HR_ADMIN,
+    MvpAuthProvider,
+    validate_event_grid_token,
+)
 
 
 @pytest.mark.unit
@@ -149,3 +154,24 @@ def test_entra_jwt_rs256_validation_and_role_enforcement() -> None:
 
         with pytest.raises(AuthenticationError):
             provider.authenticate_employee(f"Bearer {expired_token}")
+
+
+@pytest.mark.unit
+def test_unresolved_keyvault_references_are_detected_and_rejected() -> None:
+    """Unresolved @Microsoft.KeyVault(...) literals fail safely in settings and auth."""
+    kv_ref = "@Microsoft.KeyVault(SecretUri=https://kv-hr.vault.azure.net/secrets/eg-token)"
+    bad_settings = AppSettings(
+        _env_file=None,
+        AUTH_ENABLED=False,
+        HR_ADMIN_API_KEY=kv_ref,
+        EVENT_GRID_WEBHOOK_TOKEN=kv_ref,
+    )
+    assert bad_settings.has_unresolved_keyvault_refs() is True
+    with pytest.raises(AuthorizationError):
+        MvpAuthProvider(bad_settings).authenticate_admin(kv_ref, None)
+
+    with pytest.raises(AuthorizationError):
+        validate_event_grid_token(kv_ref, bad_settings)
+
+    clean_settings = AppSettings(_env_file=None, EVENT_GRID_WEBHOOK_TOKEN="resolved-secret")
+    assert clean_settings.has_unresolved_keyvault_refs() is False
